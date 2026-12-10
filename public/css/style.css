@@ -8718,10 +8718,6 @@ a.topbar-left:focus-visible, a.sidebar-brand:focus-visible { outline: 2px solid 
 #monetisation-section .stats-list-row { gap: 8px; padding-block: 5px; font-size: .73rem; }
 #monetisation-section .monetisation-results-actions { padding: 0; border: 0; }
 #monetisation-section .monetisation-download-button { width: auto; max-width: 100%; }
-#monetisation-section .monetisation-statement-actions { display: grid; gap: 5px; padding-top: 9px; border-top: 1px solid var(--border); }
-#monetisation-section .monetisation-statement-button { min-height: 36px; padding: 7px 10px; font-size: .75rem; color: var(--accent-strong); border-color: var(--accent-border); background: var(--surface); }
-#monetisation-section .monetisation-statement-button:hover { border-color: var(--accent); background: var(--accent-soft); }
-#monetisation-section .monetisation-statement-actions small { font-size: .66rem; line-height: 1.4; color: var(--text-muted); }
 
 #historique-section .history-layout { gap: 12px; }
 #historique-section .history-panel-list { gap: 0; }

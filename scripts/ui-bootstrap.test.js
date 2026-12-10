@@ -604,8 +604,13 @@ assert.match(
   /id="monetisation-results"[\s\S]*?class="monetisation-results hidden"[\s\S]*?hidden[\s\S]*?inert/,
   "Les résultats et le relevé doivent être masqués avant le premier calcul."
 );
-assert.doesNotMatch(sectionMonetisation, /id="monetisation-download-statement-button"/,
-  "Chaque bénéficiaire dispose de son relevé, sans téléchargement multi-professeurs.");
+assert.match(sectionMonetisation, /id="monetisation-download-statement-button"[\s\S]*?hidden[\s\S]*?disabled/,
+  "L'export global reste masqué et désactivé avant le calcul.");
+assert(
+  sectionMonetisation.indexOf('id="monetisation-download-statement-button"') >
+    sectionMonetisation.indexOf('id="monetisation-totals-by-intervenant"'),
+  "Le bouton d'export global reste après les totaux de monétisation."
+);
 assert.match(
   source,
   /function afficherSelectionIntervenantsMonetisation\(\)[\s\S]*?document\.createElement\("input"\)[\s\S]*?caseACocher\.type = "checkbox"[\s\S]*?caseACocher\.addEventListener\("change"[\s\S]*?texte\.textContent = intervenant\.nom/,
@@ -618,7 +623,7 @@ assert.match(
 );
 assert.match(
   source,
-  /function mettreAJourVisibiliteResultatsMonetisation\(\)[\s\S]*?monetisationResultatsVisibles[\s\S]*?monetisationResults.*classList\.toggle\("hidden"[\s\S]*?monetisationResults\.hidden[\s\S]*?mettreAJourEtatExportMonetisationPersonnalise\(\)/,
+  /function mettreAJourVisibiliteResultatsMonetisation\(\)[\s\S]*?monetisationResultatsVisibles[\s\S]*?monetisationResults.*classList\.toggle\("hidden"[\s\S]*?monetisationResults\.hidden[\s\S]*?mettreAJourEtatExportMonetisation\(\)/,
   "La visibilité des résultats de monétisation doit être pilotée par un état explicite."
 );
 assert.match(
@@ -648,8 +653,8 @@ assert.match(
 );
 assert.match(
   source,
-  /async function gererTelechargementReleveMonetisation\(intervenantId, bouton\)[\s\S]*?const globale = etat\.monetisationGlobales === true[\s\S]*?mode: "global"[\s\S]*?intervenant_ids: \[Number\(intervenantId\)\]/,
-  "Chaque relevé PDF reprend la période calculée et un seul bénéficiaire."
+  /async function gererTelechargementReleveMonetisation\(\)[\s\S]*?const globale = etat\.monetisationGlobales === true[\s\S]*?telechargerReleveMonetisation\([\s\S]*?mode: "global"[\s\S]*?du: etat\.monetisationDateDebut[\s\S]*?au: etat\.monetisationDateFin[\s\S]*?intervenant_ids: intervenantsSelectionnes/,
+  "L'export global conserve la période sélectionnée et les réalisateurs choisis."
 );
 assert.match(
   source,

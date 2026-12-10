@@ -49,8 +49,8 @@ import {
   recupererDetailHistorique,
   supprimerEntreeHistorique as supprimerEntreeHistoriqueApi,
   recupererMonetisation,
-  telechargerReleveRemuneration,
-} from "./seances.js?v=20261210-remuneration-pdf";
+  telechargerReleveMonetisation,
+} from "./seances.js?v=20261210-no-prof-pdf";
 import {
   initialiserCalendrier,
   mettreAJourEvenements,
@@ -219,7 +219,6 @@ const etat = {
   monetisationGlobales: false,
   monetisationIntervenantsSelectionnes: [],
   monetisationResultatsVisibles: false,
-  monetisationReleveEnCours: null,
   administration: null,
   analysesGlobalesAdministration: null,
   adminVueActive: "accounts",
@@ -2567,6 +2566,10 @@ function attacherEcouteurs() {
   elements.monetisationGlobalToggle?.addEventListener(
     "change",
     gererChangementModeMonetisationGlobales
+  );
+  elements.monetisationDownloadStatementButton?.addEventListener(
+    "click",
+    gererTelechargementReleveMonetisation
   );
   elements.adminMaintenanceSqliteForm?.addEventListener(
     "submit",
@@ -7522,7 +7525,25 @@ function mettreAJourControlesPeriodeMonetisation() {
 }
 
 function mettreAJourEtatExportMonetisation() {
-  mettreAJourEtatExportMonetisationPersonnalise();
+  const intervenantsSelectionnes = obtenirIntervenantsMonetisationSelectionnes();
+  const periodeValide =
+    etat.monetisationGlobales === true ||
+    (estDateIsoMonetisationValide(etat.monetisationDateDebut) &&
+      estDateIsoMonetisationValide(etat.monetisationDateFin) &&
+      etat.monetisationDateDebut <= etat.monetisationDateFin);
+  const resultatsVisibles =
+    etat.monetisationResultatsVisibles === true && Boolean(etat.monetisation);
+
+  if (!elements.monetisationDownloadStatementButton) return;
+
+  if (elements.monetisationDownloadStatementButton.dataset.loading !== "true") {
+    elements.monetisationDownloadStatementButton.textContent = "Télécharger le relevé";
+  }
+  elements.monetisationDownloadStatementButton.disabled =
+    !resultatsVisibles ||
+    !periodeValide ||
+    intervenantsSelectionnes.length === 0;
+  elements.monetisationDownloadStatementButton.hidden = !resultatsVisibles;
 }
 
 function afficherSelectionComptesMonetisation() {
@@ -7710,22 +7731,6 @@ function mettreAJourFormulaireMonetisation() {
   synchroniserModeGlobalMonetisation();
 }
 
-function mettreAJourEtatExportMonetisationPersonnalise() {
-  const periodeValide =
-    etat.monetisationGlobales === true ||
-    (estDateIsoMonetisationValide(etat.monetisationDateDebut) &&
-      estDateIsoMonetisationValide(etat.monetisationDateFin) &&
-      etat.monetisationDateDebut <= etat.monetisationDateFin);
-
-  elements.monetisationTotalsByIntervenant?.querySelectorAll("[data-releve-intervenant]").forEach((bouton) => {
-    bouton.disabled =
-      !etat.monetisationResultatsVisibles ||
-      !etat.monetisation ||
-      !periodeValide ||
-      etat.monetisationReleveEnCours !== null;
-  });
-}
-
 function mettreAJourVisibiliteResultatsMonetisation() {
   const resultatsVisibles =
     etat.monetisationResultatsVisibles === true && Boolean(etat.monetisation);
@@ -7736,12 +7741,7 @@ function mettreAJourVisibiliteResultatsMonetisation() {
     elements.monetisationResults.toggleAttribute("inert", !resultatsVisibles);
   }
 
-  if (elements.monetisationDownloadStatementButton) {
-    elements.monetisationDownloadStatementButton.hidden = !resultatsVisibles;
-    if (!resultatsVisibles) {
-      elements.monetisationDownloadStatementButton.disabled = true;
-    }
-  }
+  mettreAJourEtatExportMonetisation();
 }
 
 function masquerResultatsMonetisation() {
@@ -7789,7 +7789,7 @@ function afficherSelectionIntervenantsMonetisation() {
         const selectionMiseAJour = new Set(obtenirIntervenantsMonetisationSelectionnes());
         mettreAJourLibellesSelectionIntervenantsMonetisation(disponibles, selectionMiseAJour);
         masquerResultatsMonetisation();
-        mettreAJourEtatExportMonetisationPersonnalise();
+        mettreAJourEtatExportMonetisation();
       });
 
       const texte = document.createElement("span");
@@ -7805,7 +7805,7 @@ function afficherSelectionIntervenantsMonetisation() {
   mettreAJourLibellesSelectionIntervenantsMonetisation(disponibles, selection);
 
   elements.monetisationReportAccountsSection?.classList.remove("hidden");
-  mettreAJourEtatExportMonetisationPersonnalise();
+  mettreAJourEtatExportMonetisation();
 }
 
 function gererChangementFiltreMonetisation() {
@@ -7813,7 +7813,7 @@ function gererChangementFiltreMonetisation() {
   etat.monetisationDateFin = String(elements.monetisationDateEnd?.value || "").trim();
   masquerErreur(elements.monetisationFilterError);
   masquerResultatsMonetisation();
-  mettreAJourEtatExportMonetisationPersonnalise();
+  mettreAJourEtatExportMonetisation();
 }
 
 function gererChangementModeMonetisationGlobales() {
@@ -7821,7 +7821,7 @@ function gererChangementModeMonetisationGlobales() {
   masquerErreur(elements.monetisationFilterError);
   synchroniserModeGlobalMonetisation();
   masquerResultatsMonetisation();
-  mettreAJourEtatExportMonetisationPersonnalise();
+  mettreAJourEtatExportMonetisation();
 }
 
 async function gererCalculMonetisation(event) {
@@ -7869,7 +7869,7 @@ async function gererCalculMonetisation(event) {
     if (calculEffectue) {
       etat.monetisationResultatsVisibles = true;
       mettreAJourVisibiliteResultatsMonetisation();
-      mettreAJourEtatExportMonetisationPersonnalise();
+      mettreAJourEtatExportMonetisation();
     }
   } finally {
     if (elements.monetisationCalculateButton) {
@@ -7961,22 +7961,9 @@ async function naviguerPeriodeMonetisation(direction) {
   await chargerMonetisationSiAutorise();
 }
 
-async function gererTelechargementReleveMonetisation(intervenantId, bouton) {
-  if (etat.monetisationReleveEnCours !== null) return;
+async function gererTelechargementReleveMonetisation() {
   if (!etat.monetisationResultatsVisibles || !etat.monetisation) {
     afficherToast("Calculez la monétisation avant de télécharger le relevé.", "warning");
-    return;
-  }
-
-  const intervenant = etat.monetisation.intervenants?.find(
-    (personne) => Number(personne.intervenant_id) === Number(intervenantId)
-  );
-  if (!utilisateurEstHandler() || intervenant?.peut_exporter_releve !== true) {
-    afficherToast("Le relevé est réservé au Handler de cette équipe.", "warning");
-    return;
-  }
-  if (estHorsLigne()) {
-    afficherToast("Connectez-vous à Internet pour télécharger le relevé et recevoir sa copie par e-mail.", "warning");
     return;
   }
   const globale = etat.monetisationGlobales === true;
@@ -7985,53 +7972,64 @@ async function gererTelechargementReleveMonetisation(intervenantId, bouton) {
     (estDateIsoMonetisationValide(etat.monetisationDateDebut) &&
       estDateIsoMonetisationValide(etat.monetisationDateFin) &&
       etat.monetisationDateDebut <= etat.monetisationDateFin);
+  const intervenantsSelectionnes = obtenirIntervenantsMonetisationSelectionnes();
 
   if (!periodeValide) {
     afficherToast("Sélectionnez une période valide pour télécharger le relevé.", "warning");
     return;
   }
 
-  const options = globale
-    ? { mode: "global", intervenant_ids: [Number(intervenantId)] }
-    : { mode: "custom", du: etat.monetisationDateDebut, au: etat.monetisationDateFin,
-        intervenant_ids: [Number(intervenantId)] };
-  etat.monetisationReleveEnCours = Number(intervenantId);
-  const texteInitial = bouton.textContent;
-  bouton.textContent = "Préparation…";
-  bouton.setAttribute("aria-busy", "true");
-  mettreAJourEtatExportMonetisationPersonnalise();
+  if (intervenantsSelectionnes.length === 0) {
+    afficherToast("Sélectionnez au moins un réalisateur pour générer le relevé.", "warning");
+    return;
+  }
+
+  const bouton = elements.monetisationDownloadStatementButton;
+  const texteInitial = bouton?.textContent || "Télécharger le relevé";
+  if (bouton) {
+    bouton.dataset.loading = "true";
+    bouton.disabled = true;
+    bouton.textContent = "Préparation...";
+  }
   try {
-    const horsLigne = await etatOffline();
-    if (horsLigne.offline || horsLigne.pending > 0 || horsLigne.syncing) {
-      afficherToast("Attendez la synchronisation des modifications avant de générer le relevé.", "warning");
-      return;
-    }
-    const resultat = await telechargerReleveRemuneration(options);
+    const resultat = await telechargerReleveMonetisation({
+      ...(globale
+        ? { mode: "global" }
+        : { mode: "custom", du: etat.monetisationDateDebut, au: etat.monetisationDateFin }),
+      intervenant_ids: intervenantsSelectionnes,
+      format: "pdf",
+    });
     const url = URL.createObjectURL(resultat.blob);
     const lien = document.createElement("a");
     lien.href = url;
-    lien.download =
-      resultat.fileName ||
-      (globale
-        ? "releve-monetisation-globale.pdf"
-        : `releve-monetisation-periode-${etat.monetisationDateDebut}-${etat.monetisationDateFin}.pdf`);
+    lien.download = resultat.fileName || (globale
+      ? "releve-monetisation-globale.pdf"
+      : `releve-monetisation-periode-${etat.monetisationDateDebut}-${etat.monetisationDateFin}.pdf`);
     document.body.appendChild(lien);
     lien.click();
     lien.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-    afficherToast("Relevé téléchargé. Une copie a été envoyée à votre adresse e-mail.", "success");
+    afficherToast("Le relevé a été téléchargé.", "success");
   } catch (erreur) {
     if (erreur.status === 401) {
       await gererDeconnexion();
       return;
     }
 
-    afficherToast(erreur.status ? erreur.message : "Connexion interrompue. Vérifiez votre boîte e-mail avant de relancer le téléchargement.", "error");
+    if (erreur.status === 403) {
+      etat.monetisation = null;
+      viderMonetisation();
+      afficherSectionApplication(utilisateurPeutVoirAujourdhui() ? "aujourdhui" : "dashboard");
+      return;
+    }
+
+    afficherToast(erreur.message, "error");
   } finally {
-    etat.monetisationReleveEnCours = null;
-    bouton.textContent = texteInitial;
-    bouton.removeAttribute("aria-busy");
-    mettreAJourEtatExportMonetisationPersonnalise();
+    if (bouton) {
+      delete bouton.dataset.loading;
+      bouton.textContent = texteInitial;
+    }
+    mettreAJourEtatExportMonetisation();
   }
 }
 
@@ -8289,21 +8287,6 @@ function creerCarteTotalIntervenantMonetisation(intervenant) {
   });
 
   carte.append(enTete, liste);
-  if (utilisateurEstHandler() && intervenant?.peut_exporter_releve === true) {
-    const actions = document.createElement("div");
-    actions.className = "monetisation-statement-actions";
-    const bouton = document.createElement("button");
-    bouton.type = "button";
-    bouton.className = "button secondary monetisation-statement-button";
-    bouton.dataset.releveIntervenant = String(intervenant.intervenant_id);
-    bouton.textContent = "Télécharger le relevé PDF";
-    bouton.disabled = !etat.monetisationResultatsVisibles || etat.monetisationReleveEnCours !== null;
-    bouton.addEventListener("click", () => gererTelechargementReleveMonetisation(intervenant.intervenant_id, bouton));
-    const aide = document.createElement("small");
-    aide.textContent = "Une copie est envoyée à votre adresse e-mail.";
-    actions.append(bouton, aide);
-    carte.appendChild(actions);
-  }
   return carte;
 }
 
@@ -8394,7 +8377,7 @@ function viderMonetisation() {
   elements.monetisationTotalsByIntervenant?.replaceChildren();
   elements.monetisationTotalsByTeam?.replaceChildren();
   elements.monetisationReportAccounts?.replaceChildren();
-  mettreAJourEtatExportMonetisationPersonnalise();
+  mettreAJourEtatExportMonetisation();
   mettreAJourVisibiliteResultatsMonetisation();
 }
 

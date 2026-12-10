@@ -287,20 +287,3 @@ export async function telechargerReleveMonetisation(options = {}, comptes = []) 
     fileName: correspondanceNomFichier?.[1] || "releve-monetisation.pdf",
   };
 }
-
-export async function telechargerReleveRemuneration(options) {
-  const reponse = await envoyerRequeteFichier("/api/monetisation/releve", {
-    method: "POST",
-    body: options,
-  });
-  if (!(reponse.headers.get("content-type") || "").toLowerCase().includes("application/pdf") ||
-      reponse.headers.get("x-releve-email") !== "sent") {
-    throw new Error("Le relevé et sa copie par e-mail n'ont pas pu être confirmés. Vérifiez votre boîte e-mail avant de réessayer.");
-  }
-  const disposition = reponse.headers.get("content-disposition") || "";
-  const nom = disposition.match(/filename="?([^";]+)"?/i)?.[1];
-  return {
-    blob: await reponse.blob(),
-    fileName: nom ? nom.replace(/[\\/\r\n]/g, "-") : "releve-remuneration.pdf",
-  };
-}
