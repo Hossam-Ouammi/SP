@@ -8423,25 +8423,43 @@ body.is-copying-session-mobile { overflow: hidden; touch-action: none; }
 #unavailability-detail-modal.modal .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #unavailability-detail-modal.modal .detail-actions .button { min-height: 36px; padding: 8px 12px; }
 
-#detail-modal .modal-panel { width: min(560px, 100%); padding: 18px; border-radius: 18px; }
-#detail-modal .modal-header { margin-bottom: 12px; gap: 10px; }
+#detail-modal .modal-panel { width: min(480px, 100%); padding: 16px; border-radius: 16px; }
+#detail-modal .modal-header { position: static; align-items: center; margin: 0 0 8px; padding: 0; gap: 10px; border: 0; background: transparent; backdrop-filter: none; }
 #detail-modal .modal-header h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
-#detail-modal .detail-card { padding: 0; border: 0; background: none; box-shadow: none; gap: 12px; }
-#detail-modal .detail-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-#detail-modal .detail-row { display: grid; align-content: start; justify-content: stretch; gap: 3px; padding: 9px 11px; border: 1px solid #edf0f5; border-radius: 10px; background: #f8fafc; min-width: 0; }
-#detail-modal .detail-row span { font-size: .7rem; line-height: 1.35; }
-#detail-modal .detail-row strong { text-align: left; font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
-#detail-modal .status-badge { padding: 5px 10px; font-size: .75rem; }
-#detail-modal .session-detail-audit { border-top: 1px solid var(--border); padding-top: 10px; }
-#detail-modal .session-detail-audit summary { color: var(--text-muted); font-size: .75rem; font-weight: 600; cursor: pointer; }
+#detail-modal .detail-card { padding: 0; border: 0; background: none; box-shadow: none; gap: 6px; }
+#detail-modal .detail-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#detail-modal .detail-row { display: grid; align-content: start; justify-content: stretch; gap: 2px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 9px; background: #f7f3f1; min-width: 0; }
+#detail-modal .detail-row span { font-size: .73rem; font-weight: 500; line-height: 1.3; letter-spacing: normal; text-transform: none; }
+#detail-modal .detail-row strong { color: var(--text); text-align: left; font-size: 13px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+#detail-modal #detail-student { font-weight: 600; }
+#detail-modal .status-badge { padding: 4px 8px; font-size: .73rem; line-height: 1.3; }
+#detail-modal .session-detail-audit,
+.session-rate-disclosure { border-top: 1px solid var(--border); padding-top: 10px; }
+#detail-modal .session-detail-audit summary,
+.session-rate-disclosure summary { color: var(--text-muted); font-size: .75rem; font-weight: 600; cursor: pointer; }
+.session-rate-disclosure { margin-top: 10px; min-width: 0; }
+.session-rate-disclosure > :not(summary) { margin-top: 10px; }
+.session-rate-disclosure .field { min-width: 0; gap: 5px; }
+.session-rate-disclosure .field > span { font-size: .75rem; }
+.session-rate-disclosure .section-note { font-size: .75rem; line-height: 1.4; }
+.session-rate-disclosure input { box-sizing: border-box; min-width: 0; font-size: 13px; font-weight: 400; }
+.session-rate-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.session-rate-form .button { padding: 9px 12px; min-height: 38px; font-size: .75rem; }
+.session-rate-form .form-error { grid-column: 1 / -1; margin: 0; }
+a.topbar-left, a.sidebar-brand { color: inherit; text-decoration: none; }
+a.topbar-left:focus-visible, a.sidebar-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 #detail-modal .session-detail-audit[open] .detail-list { margin-top: 8px; }
+#detail-modal .session-detail-audit,
+#detail-modal .session-rate-disclosure { margin: 0; padding-top: 6px; }
+#detail-modal .session-detail-audit summary,
+#detail-modal .session-rate-disclosure summary { font-size: .75rem; line-height: 1.4; }
+#detail-modal .session-rate-form .field { gap: 4px; }
+#detail-modal .session-rate-form input { min-height: 38px; padding: 7px 8px; }
 #detail-modal .detail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #detail-modal .detail-actions .button { min-height: 36px; padding: 8px 10px; font-size: .8rem; }
 @media (max-width: 720px) {
   #detail-modal { padding: 10px; }
-  #detail-modal .modal-panel { padding: 14px; max-height: calc(100dvh - 20px); }
-  #detail-modal .detail-list { gap: 6px; }
-  #detail-modal .detail-row { padding: 8px; }
+  #detail-modal .modal-panel { padding: 12px; max-height: calc(100dvh - 20px); }
 }
 
 /* Compact calendar settings and visual team identities. */
@@ -8601,6 +8619,10 @@ body.is-copying-session-mobile { overflow: hidden; touch-action: none; }
 #monetisation-section .stats-list-row { gap: 8px; padding-block: 5px; font-size: .73rem; }
 #monetisation-section .monetisation-results-actions { padding: 0; border: 0; }
 #monetisation-section .monetisation-download-button { width: auto; max-width: 100%; }
+#monetisation-section .monetisation-statement-actions { display: grid; gap: 5px; padding-top: 9px; border-top: 1px solid var(--border); }
+#monetisation-section .monetisation-statement-button { min-height: 36px; padding: 7px 10px; font-size: .75rem; color: var(--accent-strong); border-color: var(--accent-border); background: var(--surface); }
+#monetisation-section .monetisation-statement-button:hover { border-color: var(--accent); background: var(--accent-soft); }
+#monetisation-section .monetisation-statement-actions small { font-size: .66rem; line-height: 1.4; color: var(--text-muted); }
 
 #historique-section .history-layout { gap: 12px; }
 #historique-section .history-panel-list { gap: 0; }
@@ -8795,49 +8817,107 @@ body.is-copying-session-mobile { overflow: hidden; touch-action: none; }
 .offline-calendar-pending { border-style: dashed !important; opacity: .8; }
 .offline-calendar-conflict { outline: 2px solid #e35260; outline-offset: -2px; }
 
-/* Creation only: keep every planning control, with a shorter form rhythm. */
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .modal-panel { width: min(780px, 100%); padding: 16px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .modal-header { position: static; gap: 10px; margin: 0 0 12px; padding: 0; align-items: center; border: 0; background: transparent; backdrop-filter: none; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .modal-header h3 { font-size: 1.05rem; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .seance-form { gap: 10px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .seance-form-layout { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 10px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-section { padding: 12px; min-width: 0; border-radius: 12px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-section-header { margin-bottom: 10px; gap: 8px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-section-header h4 { font-size: .8rem; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-section-accent > .form-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-grid-profile { grid-template-columns: minmax(0, 1fr); }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .identity-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .field { gap: 4px; min-width: 0; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .field > span { font-size: .73rem; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .field input:not([type="checkbox"]):not([type="hidden"]),
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .field select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 38px; padding: 7px 8px; font-size: 13px; font-weight: 400; line-height: 1.25; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) input::placeholder { font: inherit; opacity: 1; color: var(--text-muted); }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) input[type="date"] { appearance: none; -webkit-appearance: none; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-options { gap: 6px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-option { min-width: 0; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-option input { width: 1px; height: 1px; margin: 0; padding: 0; border: 0; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-options-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-options-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-option span { min-height: 38px; padding: 6px; font-size: .75rem; text-align: center; overflow-wrap: anywhere; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .subject-fieldset { padding-top: 0; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .time-select-row { border-radius: 9px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .time-select-row select { border: 0; border-radius: 0; padding: 6px 2px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) :is(#seance-duration-field, #seance-trial-field) { grid-column: 1 / -1; grid-template-columns: 85px minmax(0, 1fr); align-items: center; gap: 8px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-actions { flex-direction: row; padding-top: 10px; gap: 8px; }
-#seance-modal.is-seance-creation:not(.is-seance-duplication) .form-actions .button { min-height: 38px; padding: 8px 14px; font-size: .8rem; }
+/* Shared compact layout for session creation and editing. */
+#seance-modal:not(.is-seance-duplication) .modal-panel { width: min(780px, 100%); padding: 16px; }
+#seance-modal:not(.is-seance-duplication) .modal-header { position: static; gap: 10px; margin: 0 0 12px; padding: 0; align-items: center; border: 0; background: transparent; backdrop-filter: none; }
+#seance-modal:not(.is-seance-duplication) .modal-header h3 { font-size: 1.05rem; }
+#seance-modal:not(.is-seance-duplication) .seance-form { gap: 10px; }
+#seance-modal:not(.is-seance-duplication) .seance-form-layout { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 10px; }
+#seance-modal:not(.is-seance-duplication) .form-section { padding: 12px; min-width: 0; border-radius: 12px; }
+#seance-modal:not(.is-seance-duplication) .form-section-header { margin-bottom: 10px; gap: 8px; }
+#seance-modal:not(.is-seance-duplication) .form-section-header h4 { font-size: .8rem; }
+#seance-modal:not(.is-seance-duplication) .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+#seance-modal:not(.is-seance-duplication) .form-section-accent > .form-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
+#seance-modal:not(.is-seance-duplication) .form-grid-profile { grid-template-columns: minmax(0, 1fr); }
+#seance-modal:not(.is-seance-duplication) .identity-stack { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#seance-modal:not(.is-seance-duplication) .field { gap: 4px; min-width: 0; }
+#seance-modal:not(.is-seance-duplication) .field > span { font-size: .73rem; }
+#seance-modal:not(.is-seance-duplication) .field input:not([type="checkbox"]):not([type="hidden"]),
+#seance-modal:not(.is-seance-duplication) .field select { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 38px; padding: 7px 8px; font-size: 13px; font-weight: 400; line-height: 1.25; }
+#seance-modal:not(.is-seance-duplication) input::placeholder { font: inherit; opacity: 1; color: var(--text-muted); }
+#seance-modal:not(.is-seance-duplication) input[type="date"] { appearance: none; -webkit-appearance: none; }
+#seance-modal:not(.is-seance-duplication) .checkbox-options { gap: 6px; }
+#seance-modal:not(.is-seance-duplication) .checkbox-option { min-width: 0; }
+#seance-modal:not(.is-seance-duplication) .checkbox-option input { width: 1px; height: 1px; margin: 0; padding: 0; border: 0; }
+#seance-modal:not(.is-seance-duplication) .checkbox-options-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#seance-modal:not(.is-seance-duplication) .checkbox-options-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#seance-modal:not(.is-seance-duplication) .checkbox-option span { min-height: 38px; padding: 6px; font-size: .75rem; text-align: center; overflow-wrap: anywhere; }
+#seance-modal:not(.is-seance-duplication) .subject-fieldset { padding-top: 0; }
+#seance-modal:not(.is-seance-duplication) .time-select-row { border-radius: 9px; }
+#seance-modal:not(.is-seance-duplication) .time-select-row select { border: 0; border-radius: 0; padding: 6px 2px; }
+#seance-modal:not(.is-seance-duplication) :is(#seance-duration-field, #seance-trial-field) { grid-column: 1 / -1; grid-template-columns: 85px minmax(0, 1fr); align-items: center; gap: 8px; }
+#seance-modal:not(.is-seance-duplication) .form-actions { flex-direction: row; padding-top: 10px; gap: 8px; }
+#seance-modal:not(.is-seance-duplication) .form-actions .button { min-height: 38px; padding: 8px 14px; font-size: .8rem; }
 @media (max-width: 720px) {
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) { padding: 10px; }
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .modal-panel { padding: 12px; border-radius: 16px; max-height: calc(100dvh - 20px); }
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .seance-form-layout { grid-template-columns: minmax(0, 1fr); }
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .seance-form-layout > .form-section { grid-column: auto; grid-row: auto; padding: 10px; }
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .field input:not([type="checkbox"]):not([type="hidden"]),
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .field select { min-height: 44px; font-size: 14px; }
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .checkbox-option span { min-height: 40px; }
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .form-actions .button { flex: 1; min-height: 44px; }
+  #seance-modal:not(.is-seance-duplication) { padding: 10px; }
+  #seance-modal:not(.is-seance-duplication) .modal-panel { padding: 12px; border-radius: 16px; max-height: calc(100dvh - 20px); }
+  #seance-modal:not(.is-seance-duplication) .seance-form-layout { grid-template-columns: minmax(0, 1fr); }
+  #seance-modal:not(.is-seance-duplication) .seance-form-layout > .form-section { grid-column: auto; grid-row: auto; padding: 10px; }
+  #seance-modal:not(.is-seance-duplication) .checkbox-option span { min-height: 40px; }
+  #seance-modal:not(.is-seance-duplication) .form-actions .button { flex: 1; min-height: 44px; }
 }
 @media (max-width: 720px) {
-  #seance-modal.is-seance-creation:not(.is-seance-duplication) .identity-stack { grid-template-columns: minmax(0, 1fr); }
+  #seance-modal:not(.is-seance-duplication) .identity-stack { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Defined surfaces and readable contrast for session details and editing. */
+#detail-modal,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) {
+  --border: #dfd3cf;
+  --text: #28252d;
+  --text-muted: #655e67;
+}
+#detail-modal .modal-panel,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .modal-panel {
+  border-color: #d7cdca;
+  box-shadow: 0 18px 50px rgba(38, 28, 32, .18);
+}
+#detail-modal .modal-header .icon-button,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .modal-header .icon-button {
+  background: #f7f3f1;
+  color: #514b55;
+}
+#detail-modal .session-detail-audit summary,
+#detail-modal .session-rate-disclosure summary,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .session-rate-disclosure summary {
+  color: #514b55;
+}
+#detail-modal :is(.session-detail-audit, .session-rate-disclosure) summary:hover,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .session-rate-disclosure summary:hover {
+  color: var(--accent-strong);
+}
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .form-section {
+  background: #f7f3f1;
+}
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .form-section-accent {
+  background: #fff3ef;
+  border-color: #e7b8ae;
+}
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .field > span {
+  color: #514b55;
+}
+#detail-modal .field input,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .field :is(input:not([type="checkbox"]):not([type="hidden"]), select),
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .time-select-row {
+  background: #fff;
+  border-color: #d7cdca;
+}
+#detail-modal .field input:focus,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .field :is(input, select):focus,
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .time-select-row:focus-within {
+  border-color: var(--accent-focus);
+}
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .checkbox-option span {
+  background: #fff;
+}
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .checkbox-option:hover span {
+  background: #fff3ef;
+  border-color: var(--accent-focus);
+}
+#seance-modal:not(.is-seance-creation):not(.is-seance-duplication) .checkbox-option input:checked + span {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 
 /* Avoid accidental double-tap zoom without removing deliberate pinch zoom. */

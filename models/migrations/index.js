@@ -44,6 +44,7 @@ const migrations = [
   publicCalendarsEnabledByDefault,
   require("./2026092601-availability-week-copy"),
   require("./2026101501-offline-operations"),
+  require("./2026120801-session-custom-rate"),
 ];
 
 function verifierDefinitionMigrations() {

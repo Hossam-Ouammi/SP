@@ -8,6 +8,7 @@ const {
   dupliquerSeance,
   repeterSeance,
   modifierSeance,
+  modifierTarifSeance,
   deplacerSeance,
   redimensionnerSeance,
   changerStatutSeance,
@@ -41,6 +42,11 @@ router.put(
   "/:id",
   verifierModeEcritureAutorise,
   notifierMiseAJourApplication(modifierSeance, "seances")
+);
+router.patch(
+  "/:id/tarif",
+  verifierModeEcritureAutorise,
+  notifierMiseAJourApplication(modifierTarifSeance, "seances")
 );
 router.patch(
   "/:id/duree",

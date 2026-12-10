@@ -378,6 +378,19 @@ async function listerGrilleTarificationHandler(handlerId) {
   };
 }
 
+async function listerTarifsMatieresHandler(handlerId) {
+  return all(
+    `SELECT tarifs.intervenant_id, matieres.libelle AS matiere,
+      tarifs.tarif_horaire, tarifs.effectif_depuis, tarifs.effectif_jusqua
+     FROM tarifs_realisateur_matiere AS tarifs
+     INNER JOIN matieres_handler AS matieres ON matieres.id = tarifs.matiere_id
+       AND matieres.handler_id = tarifs.handler_id
+     WHERE tarifs.handler_id = ?
+     ORDER BY tarifs.effectif_depuis DESC, tarifs.id DESC`,
+    [normaliserIdentifiant(handlerId)]
+  );
+}
+
 async function obtenirTarifHorairePourSeance({
   handlerId,
   intervenantId,
@@ -583,6 +596,7 @@ async function mettreAJourTarifsMatieresHandler(handlerId, demandesBrutes = [], 
             WHERE handler_id = ?
               AND intervenant_id = ?
               AND trim(matiere) = ?
+              AND tarif_horaire_personnalise IS NULL
               AND COALESCE(statut_seance, 'planifiee') <> 'faite'
               AND COALESCE(statut_seance, 'planifiee') <> 'annulee'
               AND (
@@ -632,6 +646,7 @@ module.exports = {
   archiverMatiereHandler,
   listerRealisateursTarification,
   listerGrilleTarificationHandler,
+  listerTarifsMatieresHandler,
   obtenirTarifHorairePourSeance,
   mettreAJourTarifsMatieresHandler,
 };

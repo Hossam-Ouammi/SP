@@ -14,6 +14,37 @@ export function viderTokenCsrf() {
   csrfToken = null;
 }
 
+// File exports that send an email are explicit online actions. They must not
+// enter the offline queue or be retried automatically after a lost response.
+export async function envoyerRequeteFichier(url, options = {}) {
+  const methode = String(options.method || "GET").toUpperCase();
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+    ...(options.headers || {}),
+  };
+  if (!["GET", "HEAD", "OPTIONS"].includes(methode) && csrfToken) {
+    headers["X-CSRF-Token"] = csrfToken;
+  }
+  const reponse = await fetch(url, {
+    credentials: "same-origin",
+    cache: "no-store",
+    ...options,
+    method: methode,
+    headers,
+    body: options.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options.body,
+  });
+  mettreAJourTokenDepuisReponse(reponse);
+  if (!reponse.ok) {
+    const donnees = await reponse.json().catch(() => ({}));
+    const erreur = new Error(donnees.message || "Impossible de télécharger le relevé.");
+    erreur.status = reponse.status;
+    erreur.code = donnees.code || null;
+    throw erreur;
+  }
+  return reponse;
+}
+
 export async function envoyerRequete(url, options = {}) {
   return requeteAvecOffline(url, options, async () => {
   const methode = String(options.method || "GET").toUpperCase();

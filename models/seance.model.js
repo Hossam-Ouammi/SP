@@ -375,9 +375,10 @@ async function creerSeance(donneesSeance) {
         utilisateur_id,
         handler_id,
         intervenant_id,
-        tarif_horaire_applique
+        tarif_horaire_applique,
+        tarif_horaire_personnalise
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
     [
       donneesSeance.titre,
@@ -399,6 +400,7 @@ async function creerSeance(donneesSeance) {
       normaliserIdentifiant(donneesSeance.handler_id),
       normaliserIdentifiant(donneesSeance.intervenant_id),
       Number.isFinite(tarifSnapshot) ? tarifSnapshot : null,
+      donneesSeance.tarif_horaire_personnalise ?? null,
     ]
   );
 
@@ -433,6 +435,7 @@ async function mettreAJourSeance(id, donneesSeance, utilisateurId = null) {
         handler_id = COALESCE(?, handler_id),
         intervenant_id = COALESCE(?, intervenant_id),
         tarif_horaire_applique = COALESCE(?, tarif_horaire_applique),
+        tarif_horaire_personnalise = ?,
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ? ${utilisateurId ? "AND utilisateur_id = ?" : ""}
     `,
@@ -454,6 +457,7 @@ async function mettreAJourSeance(id, donneesSeance, utilisateurId = null) {
       normaliserIdentifiant(donneesSeance.handler_id),
       normaliserIdentifiant(donneesSeance.intervenant_id),
       Number.isFinite(tarifSnapshot) ? tarifSnapshot : null,
+      donneesSeance.tarif_horaire_personnalise ?? null,
       id,
       ...(utilisateurId ? [utilisateurId] : []),
     ]

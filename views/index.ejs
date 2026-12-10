@@ -27,10 +27,10 @@
         }
       } catch (_) { /* Use the default layout when storage is unavailable. */ }
     </script>
-    <link rel="stylesheet" href="/css/style.css?v=20261120-desktop-brand" />
+    <link rel="stylesheet" href="/css/style.css?v=20261210-remuneration-pdf" />
     <script defer src="/js/interaction-guards.js?v=20261010-gestures"></script>
   </head>
-  <body>
+  <body class="gestion-superprof">
     <main>
       <section id="login-view" class="page login-page<%= user ? " hidden" : "" %>">
         <div class="login-shell">
@@ -1687,6 +1687,14 @@
             </fieldset>
 
               </div>
+              <details id="seance-tarif-section" class="session-rate-disclosure hidden">
+                <summary>Tarif</summary>
+                <label class="field">
+                  <span>Tarif horaire (DH)</span>
+                  <input id="seance-tarif" type="number" min="0" max="100000" step="1" inputmode="numeric" />
+                </label>
+                <p class="section-note">Appliqué uniquement à cette séance.</p>
+              </details>
             </section>
 
           </div>
@@ -1802,6 +1810,22 @@
                 <strong id="detail-updated-at">-</strong>
               </div>
               </div>
+            </details>
+
+            <details id="detail-tarif-section" class="session-rate-disclosure">
+              <summary>Tarif</summary>
+              <div id="detail-tarif-readonly" class="detail-row">
+                <span>Tarif horaire</span>
+                <strong id="detail-tarif-value">—</strong>
+              </div>
+              <form id="detail-tarif-form" class="session-rate-form hidden">
+                <label class="field">
+                  <span>Tarif horaire (DH)</span>
+                  <input id="detail-tarif-input" type="number" min="0" max="100000" step="1" inputmode="numeric" required />
+                </label>
+                <button id="detail-tarif-save" class="button primary" type="submit">Enregistrer</button>
+                <p id="detail-tarif-error" class="form-error hidden"></p>
+              </form>
             </details>
 
             <div class="detail-actions">
@@ -1929,6 +1953,6 @@
     <script src="/vendor/@fullcalendar/interaction/index.global.js"></script>
     <script src="/js/service-worker-recovery.js?v=20260919-auto-refresh"></script>
     <script src="/js/login-lifecycle.js?v=20260911-account-request-dialog"></script>
-    <script type="module" src="/js/ui.js?v=20261120-sidebar-first-paint"></script>
+    <script type="module" src="/js/ui.js?v=20261210-remuneration-pdf"></script>
   </body>
 </html>

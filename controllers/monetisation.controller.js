@@ -13,6 +13,8 @@ const {
   convertirInstantEnDateHeureZonnee,
 } = require("../utils/timezone");
 const { CENTRAL_CALENDAR_TIMEZONE } = require("../config/public-reservation.config");
+const { construireHtmlReleveRemuneration } = require("../utils/remuneration-statement");
+const { envoyerCopieReleveRemuneration } = require("../utils/remuneration-email");
 
 const REGEX_MOIS_ISO = /^\d{4}-(0[1-9]|1[0-2])$/;
 const REGEX_ANNEE_ISO = /^\d{4}$/;
@@ -33,6 +35,7 @@ const PUPPETEER_DISABLE_SANDBOX = ["1", "true", "yes", "on"].includes(
 );
 let generationsPdfActives = 0;
 const fileAttentePdf = [];
+const relevesRemunerationEnCours = new Set();
 
 function estHeureValide(heure) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(heure || ""));
@@ -94,6 +97,11 @@ function estSeanceGratuiteMonetisation(seance) {
 
 function estSeanceFaiteMonetisation(seance) {
   return calculerStatutMonetisation(seance) === "faite";
+}
+
+function estSeanceRealiseePourReleve(seance, maintenant = Date.now()) {
+  const fin = construireDateHeureLocale(seance?.date, seance?.heure_fin);
+  return estSeanceFaiteMonetisation(seance) && fin !== null && fin.getTime() <= maintenant;
 }
 
 function estSeanceFacturableMonetisation(seance) {
@@ -437,7 +445,9 @@ function lireDateIso(valeur) {
     return { valeur: null, invalide: false };
   }
 
-  const valide = /^\d{4}-\d{2}-\d{2}$/.test(texte) && !Number.isNaN(new Date(`${texte}T12:00:00`).getTime());
+  const date = new Date(`${texte}T12:00:00Z`);
+  const valide = /^\d{4}-\d{2}-\d{2}$/.test(texte) &&
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === texte;
   return { valeur: valide ? texte : null, invalide: !valide };
 }
 
@@ -894,7 +904,7 @@ function executerAvecTimeout(promesse, delaiMs, message) {
   });
 }
 
-async function genererPdfDepuisHtml(html) {
+async function genererPdfDepuisHtml(html, { pagination = false } = {}) {
   await acquerirJetonGenerationPdf();
   let navigateur = null;
 
@@ -923,6 +933,11 @@ async function genererPdfDepuisHtml(html) {
         format: "A4",
         printBackground: true,
         preferCSSPageSize: true,
+        displayHeaderFooter: pagination,
+        ...(pagination ? {
+          headerTemplate: "<span></span>",
+          footerTemplate: '<div style="font-family:Arial,sans-serif;font-size:9px;color:#655e67;width:100%;text-align:right;padding:0 12mm;">Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+        } : {}),
         margin: {
           top: "0",
           right: "0",
@@ -1611,6 +1626,11 @@ async function recupererMonetisation(req, res) {
       return {
         intervenant_id: compteVisible.intervenant_id,
         nom: compteVisible.nom,
+        peut_exporter_releve: req.modeMonetisationGlobaleSuperAdmin !== true &&
+          req.scope?.estHandler === true &&
+          seancesFiltrees.some((seance) => Number(seance.handler_id) === Number(req.scope.utilisateurId) &&
+            Number(seance.intervenant_id) === Number(compteVisible.intervenant_id) &&
+            estSeanceRealiseePourReleve(seance)),
         ...stats,
       };
     });
@@ -1703,6 +1723,132 @@ async function recupererMonetisation(req, res) {
     }
     console.error("Erreur monétisation:", error);
     return res.status(500).json({ message: "Erreur lors du calcul de la monétisation." });
+  }
+}
+
+// Creating the email copy is a side effect and therefore uses a CSRF-protected
+// POST. The legacy GET report remains a read-only export for existing clients.
+async function telechargerReleveRemuneration(req, res) {
+  let cleEnCours = null;
+  try {
+    const handlerId = normaliserIdentifiantIntervenant(req.scope?.utilisateurId);
+    if (!handlerId || req.scope?.estHandler !== true ||
+      !req.scope?.handlerOwnIds?.some((id) => Number(id) === handlerId)) {
+      return res.status(403).json({ code: "HANDLER_REQUIRED", message: "Seul le Handler de l'équipe peut établir ce relevé." });
+    }
+
+    const body = req.body || {};
+    const filtreIntervenants = lireListeIntervenantsMonetisation(body.intervenant_ids ?? body.intervenant_id);
+    if (filtreIntervenants.invalide || filtreIntervenants.valeur.length !== 1) {
+      return res.status(400).json({ message: "Choisissez un seul réalisateur pour le relevé." });
+    }
+    if (body.handler_id !== undefined && Number(body.handler_id) !== handlerId) {
+      return res.status(404).json({ message: "Équipe introuvable." });
+    }
+    if (body.format !== undefined && body.format !== "pdf") {
+      return res.status(400).json({ message: "Ce relevé est disponible au format PDF." });
+    }
+    const professeurId = filtreIntervenants.valeur[0];
+    const mode = String(body.mode || "custom").trim();
+    const filtreDu = lireDateIso(body.du);
+    const filtreAu = lireDateIso(body.au);
+    if (!["global", "custom"].includes(mode) || filtreDu.invalide || filtreAu.invalide ||
+      (mode === "custom" && (!filtreDu.valeur || !filtreAu.valeur)) ||
+      (mode === "global" && (filtreDu.valeur || filtreAu.valeur))) {
+      return res.status(400).json({ message: "Choisissez une période valide avec une date de début et une date de fin, ou toutes les périodes." });
+    }
+    const plageDates = resoudrePlageDatesMonetisation(filtreDu, filtreAu);
+    cleEnCours = [handlerId, professeurId, mode, plageDates.du, plageDates.au].join(":");
+    if (relevesRemunerationEnCours.has(cleEnCours)) {
+      cleEnCours = null;
+      return res.status(429).json({ message: "Ce relevé est déjà en cours de préparation." });
+    }
+    relevesRemunerationEnCours.add(cleEnCours);
+
+    // A dual-role Handler may read their own lessons in other teams in the
+    // dashboard. A remuneration statement may only include the team they own.
+    const [handler, professeur, seances] = await Promise.all([
+      trouverUtilisateurParId(handlerId),
+      trouverUtilisateurParId(professeurId),
+      listerSeancesPourMonetisationScopees({ handlerIds: [handlerId], intervenantId: professeurId }),
+    ]);
+    const maintenant = Date.now();
+    const seancesEquipe = seances.filter((seance) => Number(seance.handler_id) === handlerId &&
+      Number(seance.intervenant_id) === professeurId);
+    if (!seancesEquipe.length) {
+      return res.status(404).json({ message: "Aucune séance de ce réalisateur dans votre équipe." });
+    }
+    const seancesRealisees = filtrerSeancesParPlageDates(seancesEquipe, plageDates.du, plageDates.au)
+      .filter((seance) => estSeanceRealiseePourReleve(seance, maintenant))
+      .sort(trierSeancesParDateEtHeure);
+    if (!seancesRealisees.length) {
+      return res.status(422).json({ message: "Aucune séance réalisée pour ce réalisateur sur cette période." });
+    }
+    if (!handler?.email) {
+      return res.status(503).json({ code: "RELEVE_EMAIL_FAILED", message: "Votre compte ne possède pas d'adresse e-mail pour recevoir la copie du relevé." });
+    }
+
+    const lignes = seancesRealisees.map((seance) => {
+      const essai = estSeanceGratuiteMonetisation(seance);
+      const tarif = obtenirTarifEffectifSeance(seance, seance.intervenant_tarif_horaire);
+      return {
+        date: seance.date, heure_debut: seance.heure_debut, heure_fin: seance.heure_fin,
+        etudiant: seance.etudiant || "", matiere: seance.matiere || "",
+        duree_minutes: calculerDureeMinutes(seance), est_gratuite: essai,
+        tarif_horaire: essai ? 0 : tarif,
+        montant: essai ? 0 : Math.round((calculerMontantSeance(seance, tarif) + Number.EPSILON) * 100) / 100,
+      };
+    });
+    const totaux = lignes.reduce((total, ligne) => {
+      total.nombre_seances += 1;
+      total.duree_minutes += ligne.duree_minutes;
+      if (ligne.est_gratuite) {
+        total.nombre_essais += 1;
+        total.duree_essai_minutes += ligne.duree_minutes;
+      } else {
+        total.nombre_payantes += 1;
+        total.duree_payante_minutes += ligne.duree_minutes;
+        total.montantCentimes += Math.round(ligne.montant * 100);
+      }
+      return total;
+    }, { nombre_seances: 0, nombre_payantes: 0, nombre_essais: 0, duree_minutes: 0,
+      duree_payante_minutes: 0, duree_essai_minutes: 0, montantCentimes: 0 });
+    totaux.montant_total = totaux.montantCentimes / 100;
+    delete totaux.montantCentimes;
+    const handlerPublicId = handler.public_id || seancesEquipe[0].handler_public_id || `Compte ${handlerId}`;
+    const professeurPublicId = professeur?.public_id || seancesEquipe[0].intervenant_public_id || `Compte ${professeurId}`;
+    const du = mode === "global" ? lignes[0].date : plageDates.du;
+    const au = mode === "global" ? lignes[lignes.length - 1].date : plageDates.au;
+    const periodeLabel = `${mode === "global" ? "Toutes les périodes · " : ""}Du ${formaterDateReleve(du)} au ${formaterDateReleve(au)} inclus`;
+    const dateGenerationLabel = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: CENTRAL_CALENDAR_TIMEZONE, day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    }).format(new Date(maintenant));
+    const html = construireHtmlReleveRemuneration({ handlerPublicId, professeurPublicId,
+      periodeLabel, dateGenerationLabel, lignes, totaux });
+    const pdf = await genererPdfDepuisHtml(html, { pagination: true });
+    const nomFichier = `releve-remuneration-${normaliserNomFichier(handlerPublicId)}-${normaliserNomFichier(professeurPublicId)}-${du}-${au}.pdf`;
+    // No document, payment record, delivery ledger or attachment file is stored.
+    // Send the exact same in-memory PDF as the browser download to its owner.
+    const livraison = await envoyerCopieReleveRemuneration({ email: handler.email, handlerPublicId,
+      professeurPublicId, periodeLabel, dateGenerationLabel, nombreSeances: totaux.nombre_seances,
+      montantTotal: totaux.montant_total, nomFichier, pdf });
+    if (!livraison.envoye) {
+      return res.status(503).json({ code: "RELEVE_EMAIL_FAILED",
+        message: "La copie du relevé n'a pas pu être envoyée à votre adresse e-mail. Réessayez dans quelques instants." });
+    }
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${nomFichier}"`);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Releve-Email", "sent");
+    return res.send(pdf);
+  } catch (error) {
+    const status = Number(error.status || 500);
+    console.error("Erreur relevé de rémunération:", error.message);
+    return res.status(status).json({ message: status >= 500
+      ? "Le relevé n'a pas pu être préparé. Réessayez dans quelques instants." : error.message });
+  } finally {
+    if (cleEnCours) relevesRemunerationEnCours.delete(cleEnCours);
   }
 }
 
@@ -1900,6 +2046,7 @@ async function telechargerReleveMonetisationGlobaleAdministration(req, res) {
 
 module.exports = {
   recupererMonetisation,
+  telechargerReleveRemuneration,
   telechargerReleveMonetisation,
   recupererMonetisationGlobaleAdministration,
   telechargerReleveMonetisationGlobaleAdministration,

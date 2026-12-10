@@ -1,4 +1,5 @@
 import { estHorsLigne as offlineEstHorsLigne, etatOffline } from "./offline.js";
+import { obtenirTarifParDefautSeance } from "./session-rate.js";
 import { initialiserInterfaceOffline } from "./offline-status.js?v=20261106-offline-indicator";
 import {
   connecterUtilisateur,
@@ -32,6 +33,7 @@ import {
   dupliquerSeance,
   repeterSeance,
   modifierSeance,
+  modifierTarifSeance,
   deplacerSeance,
   redimensionnerSeance,
   supprimerSeance,
@@ -47,17 +49,16 @@ import {
   recupererDetailHistorique,
   supprimerEntreeHistorique as supprimerEntreeHistoriqueApi,
   recupererMonetisation,
-  telechargerReleveMonetisation,
-} from "./seances.js?v=20261014-repeat-copy";
+  telechargerReleveRemuneration,
+} from "./seances.js?v=20261210-remuneration-pdf";
 import {
   initialiserCalendrier,
   mettreAJourEvenements,
   mettreAJourHorlogeCalendrier,
   mettreAJourPlageHoraireCalendrier,
-  creerPalettesDisponibiliteProfesseurs,
   creerPaletteMembrePlateforme,
-} from "./calendrier.js?v=20261120-stable-height";
-import { creerMenuContextuelSeance } from "./seance-context-menu.js?v=20261014-repeat-copy";
+} from "./calendrier.js?v=20261202-session-assignment";
+import { creerMenuContextuelSeance } from "./seance-context-menu.js?v=20261202-calendar-views";
 import { commencerDuplicationFantome } from "./session-duplicate-ghost.js?v=20261103-drag-contact";
 import {
   recupererEtatNotificationsPush,
@@ -218,6 +219,7 @@ const etat = {
   monetisationGlobales: false,
   monetisationIntervenantsSelectionnes: [],
   monetisationResultatsVisibles: false,
+  monetisationReleveEnCours: null,
   administration: null,
   analysesGlobalesAdministration: null,
   adminVueActive: "accounts",
@@ -690,6 +692,8 @@ const elements = {
   seanceModalSubtitle: document.getElementById("seance-modal-subtitle"),
   seanceForm: document.getElementById("seance-form"),
   seanceFormError: document.getElementById("seance-form-error"),
+  seanceTarifSection: document.getElementById("seance-tarif-section"),
+  seanceTarif: document.getElementById("seance-tarif"),
   saveSeanceButton: document.getElementById("save-seance-button"),
   seanceId: document.getElementById("seance-id"),
   etudiant: document.getElementById("etudiant"),
@@ -723,6 +727,13 @@ const elements = {
   detailTime: document.getElementById("detail-time"),
   detailDuration: document.getElementById("detail-duration"),
   detailTrial: document.getElementById("detail-trial"),
+  detailTarifSection: document.getElementById("detail-tarif-section"),
+  detailTarifReadonly: document.getElementById("detail-tarif-readonly"),
+  detailTarifValue: document.getElementById("detail-tarif-value"),
+  detailTarifForm: document.getElementById("detail-tarif-form"),
+  detailTarifInput: document.getElementById("detail-tarif-input"),
+  detailTarifSave: document.getElementById("detail-tarif-save"),
+  detailTarifError: document.getElementById("detail-tarif-error"),
   detailCreatedBy: document.getElementById("detail-created-by"),
   detailUpdatedBy: document.getElementById("detail-updated-by"),
   detailCreatedAt: document.getElementById("detail-created-at"),
@@ -2138,6 +2149,45 @@ function marquerHoraireSeanceCommeChoisi() {
   }
 }
 
+function utilisateurEstHandlerEquipe(handlerId) {
+  return utilisateurEstHandler() && Number(handlerId) === Number(etat.utilisateur?.id);
+}
+
+function obtenirTarifParDefautFormulaireSeance() {
+  const handlerId = Number(elements.seanceHandler?.value || etat.catalogue?.handler_id || 0);
+  const equipe = etat.catalogue.equipes?.find((item) => Number(item.id) === handlerId);
+  return obtenirTarifParDefautSeance({
+    equipe,
+    intervenantId: elements.seanceIntervenant?.value,
+    matiere: recupererValeurSelectionnee(elements.matiereCheckboxes),
+    date: elements.date?.value,
+    heureDebut: elements.heureDebut?.value || "00:00",
+    fuseauHoraire: obtenirFuseauHoraireCalendrierCentral() || "Africa/Casablanca",
+  });
+}
+
+function mettreAJourTarifFormulaireSeance() {
+  const section = elements.seanceTarifSection;
+  const input = elements.seanceTarif;
+  if (!section || !input) return;
+  const handlerId = Number(elements.seanceHandler?.value || etat.catalogue?.handler_id || 0);
+  const autorise = utilisateurEstHandlerEquipe(handlerId);
+  section.classList.toggle("hidden", !autorise);
+  input.disabled = !autorise || !utilisateurPeutModifierDonnees();
+  const cle = [handlerId, elements.seanceIntervenant?.value, recupererValeurSelectionnee(elements.matiereCheckboxes)].join("|");
+  if (input.dataset.cle !== cle) {
+    input.dataset.cle = cle;
+    input.dataset.modifie = "";
+  }
+  if (input.dataset.modifie === "true") return;
+  const existante = elements.seanceForm.dataset.mode === "modification" ? etat.seanceSelectionnee : null;
+  const tarif = existante?.tarif_horaire_personnalise ??
+    (existante && Number(existante.intervenant_id) === Number(elements.seanceIntervenant?.value)
+      ? existante.tarif_horaire_applique : null) ??
+    obtenirTarifParDefautFormulaireSeance();
+  input.value = tarif === null ? "" : String(tarif);
+}
+
 function mettreAJourEtapesFormulaireSeance() {
   if (!elements.seanceForm) {
     return;
@@ -2181,6 +2231,7 @@ function mettreAJourEtapesFormulaireSeance() {
   }
 
   const intervenantSelectionne = obtenirIntervenantCibleSeance();
+  mettreAJourTarifFormulaireSeance();
   definirChampsSeanceDesactives(elements.essaiCheckboxes, !modifiable);
   definirChampsSeanceDesactives(elements.statutCheckboxes, !modifiable);
 
@@ -2564,10 +2615,6 @@ function attacherEcouteurs() {
     "change",
     gererChangementModeMonetisationGlobales
   );
-  elements.monetisationDownloadStatementButton?.addEventListener(
-    "click",
-    gererTelechargementReleveMonetisation
-  );
   elements.adminMaintenanceSqliteForm?.addEventListener(
     "submit",
     gererMaintenanceSqliteAdmin
@@ -2677,6 +2724,16 @@ function attacherEcouteurs() {
     ouvrirFormulaireCreation();
   });
   elements.seanceForm?.addEventListener("submit", gererSoumissionSeance);
+  elements.seanceTarif?.addEventListener("input", () => { elements.seanceTarif.dataset.modifie = "true"; });
+  elements.detailTarifForm?.addEventListener("submit", gererModificationTarifSeance);
+  document.querySelectorAll("[data-go-home]").forEach((lien) => {
+    lien.addEventListener("click", (event) => {
+      event.preventDefault();
+      navigationSecondaireOuverte = false;
+      afficherSectionApplication("home");
+      synchroniserNavigationSecondaire();
+    });
+  });
   document.getElementById("duplicate-weeks")?.addEventListener("input", mettreAJourEtapesFormulaireSeance);
   elements.etudiant?.addEventListener("input", mettreAJourEtapesFormulaireSeance);
   elements.date?.addEventListener("change", marquerDateSeanceCommeChoisie);
@@ -7495,22 +7552,7 @@ function mettreAJourControlesPeriodeMonetisation() {
 }
 
 function mettreAJourEtatExportMonetisation() {
-  const comptesSelectionnes = obtenirComptesMonetisationSelectionnes();
-  const configurationReleve = obtenirConfigurationReleveMonetisation();
-  const resultatsVisibles =
-    etat.monetisationResultatsVisibles === true && Boolean(etat.monetisation);
-
-  if (elements.monetisationDownloadStatementButton) {
-    if (elements.monetisationDownloadStatementButton.dataset.loading !== "true") {
-      elements.monetisationDownloadStatementButton.textContent = configurationReleve.texteBouton;
-    }
-
-    elements.monetisationDownloadStatementButton.disabled =
-      !resultatsVisibles ||
-      !configurationReleve.periodeValide ||
-      comptesSelectionnes.length === 0;
-    elements.monetisationDownloadStatementButton.hidden = !resultatsVisibles;
-  }
+  mettreAJourEtatExportMonetisationPersonnalise();
 }
 
 function afficherSelectionComptesMonetisation() {
@@ -7699,26 +7741,19 @@ function mettreAJourFormulaireMonetisation() {
 }
 
 function mettreAJourEtatExportMonetisationPersonnalise() {
-  const intervenantsSelectionnes = obtenirIntervenantsMonetisationSelectionnes();
   const periodeValide =
     etat.monetisationGlobales === true ||
     (estDateIsoMonetisationValide(etat.monetisationDateDebut) &&
       estDateIsoMonetisationValide(etat.monetisationDateFin) &&
       etat.monetisationDateDebut <= etat.monetisationDateFin);
 
-  if (elements.monetisationDownloadStatementButton?.dataset.loading !== "true") {
-    elements.monetisationDownloadStatementButton.textContent = etat.monetisationGlobales
-      ? "Télécharger le relevé global"
-      : "Télécharger le relevé";
-  }
-
-  if (elements.monetisationDownloadStatementButton) {
-    elements.monetisationDownloadStatementButton.disabled =
+  elements.monetisationTotalsByIntervenant?.querySelectorAll("[data-releve-intervenant]").forEach((bouton) => {
+    bouton.disabled =
       !etat.monetisationResultatsVisibles ||
       !etat.monetisation ||
       !periodeValide ||
-      intervenantsSelectionnes.length === 0;
-  }
+      etat.monetisationReleveEnCours !== null;
+  });
 }
 
 function mettreAJourVisibiliteResultatsMonetisation() {
@@ -7956,14 +7991,25 @@ async function naviguerPeriodeMonetisation(direction) {
   await chargerMonetisationSiAutorise();
 }
 
-async function gererTelechargementReleveMonetisation() {
+async function gererTelechargementReleveMonetisation(intervenantId, bouton) {
+  if (etat.monetisationReleveEnCours !== null) return;
   if (!etat.monetisationResultatsVisibles || !etat.monetisation) {
     afficherToast("Calculez la monétisation avant de télécharger le relevé.", "warning");
     return;
   }
 
+  const intervenant = etat.monetisation.intervenants?.find(
+    (personne) => Number(personne.intervenant_id) === Number(intervenantId)
+  );
+  if (!utilisateurEstHandler() || intervenant?.peut_exporter_releve !== true) {
+    afficherToast("Le relevé est réservé au Handler de cette équipe.", "warning");
+    return;
+  }
+  if (estHorsLigne()) {
+    afficherToast("Connectez-vous à Internet pour télécharger le relevé et recevoir sa copie par e-mail.", "warning");
+    return;
+  }
   const globale = etat.monetisationGlobales === true;
-  const intervenantsSelectionnes = obtenirIntervenantsMonetisationSelectionnes();
   const periodeValide =
     globale ||
     (estDateIsoMonetisationValide(etat.monetisationDateDebut) &&
@@ -7975,36 +8021,22 @@ async function gererTelechargementReleveMonetisation() {
     return;
   }
 
-  if (intervenantsSelectionnes.length === 0) {
-    afficherToast("Sélectionnez au moins un réalisateur pour générer le relevé.", "warning");
-    return;
-  }
-
-  const texteInitial =
-    elements.monetisationDownloadStatementButton?.textContent ||
-    (globale ? "Télécharger le relevé global" : "Télécharger le relevé");
-
-  if (elements.monetisationDownloadStatementButton) {
-    elements.monetisationDownloadStatementButton.dataset.loading = "true";
-    elements.monetisationDownloadStatementButton.disabled = true;
-    elements.monetisationDownloadStatementButton.textContent = "Préparation...";
-  }
-
+  const options = globale
+    ? { mode: "global", intervenant_ids: [Number(intervenantId)] }
+    : { mode: "custom", du: etat.monetisationDateDebut, au: etat.monetisationDateFin,
+        intervenant_ids: [Number(intervenantId)] };
+  etat.monetisationReleveEnCours = Number(intervenantId);
+  const texteInitial = bouton.textContent;
+  bouton.textContent = "Préparation…";
+  bouton.setAttribute("aria-busy", "true");
+  mettreAJourEtatExportMonetisationPersonnalise();
   try {
-    const resultat = await telechargerReleveMonetisation(
-      globale
-        ? {
-            mode: "global",
-            intervenant_ids: intervenantsSelectionnes,
-            format: "pdf",
-          }
-        : {
-            du: etat.monetisationDateDebut,
-            au: etat.monetisationDateFin,
-            intervenant_ids: intervenantsSelectionnes,
-            format: "pdf",
-          }
-    );
+    const horsLigne = await etatOffline();
+    if (horsLigne.offline || horsLigne.pending > 0 || horsLigne.syncing) {
+      afficherToast("Attendez la synchronisation des modifications avant de générer le relevé.", "warning");
+      return;
+    }
+    const resultat = await telechargerReleveRemuneration(options);
     const url = URL.createObjectURL(resultat.blob);
     const lien = document.createElement("a");
     lien.href = url;
@@ -8017,27 +8049,18 @@ async function gererTelechargementReleveMonetisation() {
     lien.click();
     lien.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-    afficherToast("Le relevé a été téléchargé.", "success");
+    afficherToast("Relevé téléchargé. Une copie a été envoyée à votre adresse e-mail.", "success");
   } catch (erreur) {
     if (erreur.status === 401) {
       await gererDeconnexion();
       return;
     }
 
-    if (erreur.status === 403) {
-      etat.monetisation = null;
-      viderMonetisation();
-      afficherSectionApplication(utilisateurPeutVoirAujourdhui() ? "aujourdhui" : "dashboard");
-      return;
-    }
-
-    afficherToast(erreur.message, "error");
+    afficherToast(erreur.status ? erreur.message : "Connexion interrompue. Vérifiez votre boîte e-mail avant de relancer le téléchargement.", "error");
   } finally {
-    if (elements.monetisationDownloadStatementButton) {
-      delete elements.monetisationDownloadStatementButton.dataset.loading;
-      elements.monetisationDownloadStatementButton.textContent = texteInitial;
-    }
-
+    etat.monetisationReleveEnCours = null;
+    bouton.textContent = texteInitial;
+    bouton.removeAttribute("aria-busy");
     mettreAJourEtatExportMonetisationPersonnalise();
   }
 }
@@ -8296,6 +8319,21 @@ function creerCarteTotalIntervenantMonetisation(intervenant) {
   });
 
   carte.append(enTete, liste);
+  if (utilisateurEstHandler() && intervenant?.peut_exporter_releve === true) {
+    const actions = document.createElement("div");
+    actions.className = "monetisation-statement-actions";
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "button secondary monetisation-statement-button";
+    bouton.dataset.releveIntervenant = String(intervenant.intervenant_id);
+    bouton.textContent = "Télécharger le relevé PDF";
+    bouton.disabled = !etat.monetisationResultatsVisibles || etat.monetisationReleveEnCours !== null;
+    bouton.addEventListener("click", () => gererTelechargementReleveMonetisation(intervenant.intervenant_id, bouton));
+    const aide = document.createElement("small");
+    aide.textContent = "Une copie est envoyée à votre adresse e-mail.";
+    actions.append(bouton, aide);
+    carte.appendChild(actions);
+  }
   return carte;
 }
 
@@ -9809,6 +9847,11 @@ function creerCarteInformationHistorique(ligne) {
 }
 
 function mettreAJourVisibiliteStatutSeance(mode) {
+  if (elements.seanceTarifSection) elements.seanceTarifSection.open = false;
+  if (elements.seanceTarif) {
+    delete elements.seanceTarif.dataset.cle;
+    delete elements.seanceTarif.dataset.modifie;
+  }
   elements.seanceModal.classList.toggle("is-seance-creation", mode === "creation");
   elements.seanceForm.dataset.duplication = "false";
   elements.seanceModal.classList.remove("is-seance-duplication");
@@ -10260,6 +10303,13 @@ async function gererSoumissionSeance(event) {
     }
     donneesSeance.intervenant_id = intervenantId;
   }
+  if (utilisateurEstHandlerEquipe(donneesSeance.handler_id) && elements.seanceTarif?.dataset.modifie === "true") {
+    if (!elements.seanceTarif.value.trim() || !elements.seanceTarif.checkValidity()) {
+      afficherErreur(elements.seanceFormError, "Le tarif doit être un entier entre 0 et 100000 DH.");
+      return;
+    }
+    donneesSeance.tarif_horaire_personnalise = Number(elements.seanceTarif.value);
+  }
 
   const heureFinCalculee = calculerHeureFin(donneesSeance.heure_debut, dureeMinutes);
 
@@ -10674,6 +10724,18 @@ async function ouvrirDetailSeance(seance) {
   elements.detailTime.textContent = construirePlageHoraire(seance);
   elements.detailDuration.textContent = seance.duree_label || "-";
   elements.detailTrial.textContent = seance.essai_label || "Non";
+  if (elements.detailTarifSection) {
+    elements.detailTarifSection.open = false;
+    const autorise = utilisateurEstHandlerEquipe(seance.handler_id);
+    elements.detailTarifForm.classList.toggle("hidden", !autorise);
+    elements.detailTarifReadonly.classList.toggle("hidden", autorise);
+    elements.detailTarifValue.textContent = seance.tarif_horaire_applique == null
+      ? "Non renseigné" : `${formaterMontantDh(seance.tarif_horaire_applique)} / h`;
+    elements.detailTarifInput.value = seance.tarif_horaire_applique ?? "";
+    elements.detailTarifInput.disabled = !autorise || !utilisateurPeutModifierDonnees();
+    elements.detailTarifSave.disabled = !autorise || !utilisateurPeutModifierDonnees();
+    masquerErreur(elements.detailTarifError);
+  }
   elements.detailCreatedBy.textContent = seance.cree_par_nom || "Inconnu";
   elements.detailUpdatedBy.textContent = seance.modifie_par_nom || "Inconnu";
   elements.detailCreatedAt.textContent = formatDateHeure(seance.created_at);
@@ -10686,6 +10748,25 @@ async function ouvrirDetailSeance(seance) {
   mettreEnEtatActionsRapides();
 
   ouvrirModal(elements.detailModal);
+}
+
+async function gererModificationTarifSeance(event) {
+  event.preventDefault();
+  const seance = etat.seanceSelectionnee;
+  if (!seance || !utilisateurEstHandlerEquipe(seance.handler_id) || !utilisateurPeutModifierDonnees()) return;
+  masquerErreur(elements.detailTarifError);
+  elements.detailTarifSave.disabled = true;
+  try {
+    await modifierTarifSeance(seance.id, Number(elements.detailTarifInput.value));
+    await chargerSeances({ ouvrirSeanceId: seance.id });
+    elements.detailTarifSection.open = true;
+    await Promise.all([chargerHistorique(), chargerMonetisationSiAutorise()]);
+    afficherToast("Tarif de la séance mis à jour.");
+  } catch (erreur) {
+    afficherErreur(elements.detailTarifError, erreur.message);
+  } finally {
+    elements.detailTarifSave.disabled = !utilisateurPeutModifierDonnees();
+  }
 }
 
 function mettreEnEtatActionsRapides() {

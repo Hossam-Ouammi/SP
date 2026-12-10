@@ -15,6 +15,8 @@ const { listerCatalogueOptions } = require("../models/catalogue.model");
 const {
   listerMatieresHandler,
   obtenirTarifHorairePourSeance,
+  listerTarifsMatieresHandler,
+  normaliserTarifHoraire,
 } = require("../models/tarification-matieres.model");
 const {
   trouverIndisponibiliteChevauchante,
@@ -56,6 +58,7 @@ const libellesChampHistorique = {
   etudiant: "Étudiant",
   matiere: "Matière",
   compte: "Réalisateur",
+  tarif_horaire_applique: "Tarif horaire",
   est_essai: "Séance d'essai",
   date: "Date",
   heure_debut: "Heure de début",
@@ -175,6 +178,16 @@ function seanceEstHistorique(donneesSeance, maintenant = new Date()) {
   return Boolean(instantFin && instantFin.getTime() <= maintenant.getTime());
 }
 
+function lireTarifPersonnaliseDemande(req, handlerId, seanceExistante = null) {
+  if (!Object.hasOwn(req.body || {}, "tarif_horaire_personnalise")) {
+    return seanceExistante?.tarif_horaire_personnalise ?? null;
+  }
+  if (!req.scope?.estHandler || Number(handlerId) !== Number(req.utilisateur?.id)) {
+    throw creerErreurHttp(403, "Seul le Handler de cette équipe peut modifier le tarif.");
+  }
+  return normaliserTarifHoraire(req.body.tarif_horaire_personnalise);
+}
+
 async function ajouterTarifSnapshotIntervenant(donneesSeance, { seanceExistante = null } = {}) {
   const intervenantId = normaliserIdentifiant(donneesSeance?.intervenant_id);
   const handlerId = normaliserIdentifiant(donneesSeance?.handler_id);
@@ -185,6 +198,9 @@ async function ajouterTarifSnapshotIntervenant(donneesSeance, { seanceExistante 
 
   const intervenant = await trouverUtilisateurParId(intervenantId);
   const maintenant = new Date();
+  const tarifPersonnalise = Object.hasOwn(donneesSeance, "tarif_horaire_personnalise")
+    ? donneesSeance.tarif_horaire_personnalise
+    : seanceExistante?.tarif_horaire_personnalise ?? null;
   // A completed or already elapsed session is accounting history.  Use the
   // former session itself to make that decision: changing its displayed date
   // later must never rewrite the frozen hourly-rate snapshot.
@@ -208,7 +224,9 @@ async function ajouterTarifSnapshotIntervenant(donneesSeance, { seanceExistante 
   // matière reste prioritaire ; le tarif du compte, puis 90 dh, servent de
   // valeur par défaut si une nouvelle combinaison n'a pas encore été sauvée.
   const tarifCompte = Number(intervenant?.tarif_horaire);
-  const tarifHoraire = Number.isFinite(tarifHoraireTrouve)
+  const tarifHoraire = tarifPersonnalise !== null
+    ? tarifPersonnalise
+    : Number.isFinite(tarifHoraireTrouve)
     ? tarifHoraireTrouve
     : Number.isFinite(tarifCompte) && tarifCompte > 0
       ? tarifCompte
@@ -222,6 +240,7 @@ async function ajouterTarifSnapshotIntervenant(donneesSeance, { seanceExistante 
   return {
     ...donneesSeance,
     compte: realisateur,
+    tarif_horaire_personnalise: tarifPersonnalise,
     tarif_horaire_applique:
       Number.isFinite(tarifHoraire) && tarifHoraire >= 0 ? tarifHoraire : null,
   };
@@ -568,6 +587,7 @@ function extraireEtatAuditSeance(seance) {
     parent: seance.parent || "",
     matiere: seance.matiere,
     compte: seance.compte,
+    tarif_horaire_applique: seance.tarif_horaire_applique,
     est_essai: Number(seance.est_essai) === 1 ? 1 : 0,
     date: seance.date,
     heure_debut: seance.heure_debut,
@@ -903,6 +923,7 @@ async function recupererOptionsSeances(req, res) {
       public_id: handler?.public_id || null,
       nom: handler?.nom || "Equipe",
       mode: agitCommeHandler ? "handler" : "professeur",
+      tarifs: agitCommeHandler ? await listerTarifsMatieresHandler(handlerId) : [],
       matieres: matieresHandler.map((matiere) => ({ id: Number(matiere.id), valeur: matiere.libelle })),
       intervenants,
     };
@@ -1102,6 +1123,7 @@ async function ajouterSeance(req, res) {
   donneesSeance = await ajouterTarifSnapshotIntervenant({
     ...donneesSeance,
     ...affectation,
+    tarif_horaire_personnalise: lireTarifPersonnaliseDemande(req, affectation.handler_id),
   });
   const erreurs = await validerDonneesSeance(donneesSeance, req.utilisateur);
 
@@ -1237,6 +1259,7 @@ async function modifierSeance(req, res) {
   const donneesSeance = await ajouterTarifSnapshotIntervenant({
     ...preparerDonneesSeance(req.body),
     ...affectation,
+    tarif_horaire_personnalise: lireTarifPersonnaliseDemande(req, affectation.handler_id, seanceExistante),
   }, { seanceExistante });
   const erreurs = await validerDonneesSeance(donneesSeance, req.utilisateur, {
     seanceExistante,
@@ -1262,6 +1285,39 @@ async function modifierSeance(req, res) {
     message: "Séance modifiée avec succès.",
     seance: transformerSeancePourClient(seanceTransactionnelle),
   });
+}
+
+async function modifierTarifSeance(req, res) {
+  if (!estIdentifiantValide(req.params.id)) {
+    throw creerErreurHttp(400, "Identifiant de séance invalide.");
+  }
+  const seance = await executerTransactionImmediate(async () => {
+    const existante = await trouverSeanceParIdScopee(req.params.id, construireScopeLectureSeances(req));
+    if (!existante) throw creerErreurRessourceInaccessible();
+    if (!req.scope?.estHandler || Number(existante.handler_id) !== Number(req.utilisateur?.id)) {
+      throw creerErreurHttp(403, "Seul le Handler de cette équipe peut modifier le tarif.");
+    }
+    const tarif = normaliserTarifHoraire(req.body?.tarif_horaire_personnalise, { autoriserVide: false });
+    const miseAJour = await mettreAJourSeance(existante.id, {
+      ...existante,
+      tarif_horaire_personnalise: tarif,
+      tarif_horaire_applique: tarif,
+      modifie_par: req.utilisateur.id,
+    });
+    await journaliserActionSeance({
+      actionType: "seance_modifiee", actionLabel: "Modification du tarif de la séance",
+      acteur: req.utilisateur, seanceId: miseAJour.id,
+      handlerId: miseAJour.handler_id, intervenantId: miseAJour.intervenant_id,
+      seanceLibelle: construireLibelleSeance(miseAJour),
+      details: {
+        type: "modification",
+        changements: construireListeChangements(extraireEtatAuditSeance(existante), extraireEtatAuditSeance(miseAJour)),
+      },
+    });
+    return miseAJour;
+  });
+  res.locals.realtimeScope = { handlerId: seance.handler_id, intervenantId: seance.intervenant_id };
+  res.json({ message: "Tarif de la séance mis à jour.", seance: transformerSeancePourClient(seance) });
 }
 
 async function redimensionnerSeance(req, res) {
@@ -1507,6 +1563,7 @@ module.exports = {
   dupliquerSeance,
   repeterSeance,
   modifierSeance,
+  modifierTarifSeance,
   deplacerSeance,
   redimensionnerSeance,
   changerStatutSeance,
