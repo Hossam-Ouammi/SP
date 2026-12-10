@@ -1052,6 +1052,13 @@ async function run() {
       );
       const browser = await require("puppeteer").launch({ headless: true });
       try {
+        if (process.env.SP_TEST_SESSION_RATE === "1") {
+          await require("./session-rate.browser.test")({
+            browser, baseUrl, alpha, beta, professeurAlpha,
+            alphaId, betaId, professeurAlphaId,
+          });
+          return;
+        }
         const page = await browser.newPage();
         const erreurs = [];
         page.on("pageerror", (error) => erreurs.push(error.message));
@@ -1065,6 +1072,30 @@ async function run() {
         await notificationPage.waitForSelector('#detail-modal:not(.hidden)');
         assert.equal(await notificationPage.$eval('#detail-student', el => el.textContent), 'Séance menu contextuel', 'Push link opens the actual information dialog');
         assert.equal(new URL(notificationPage.url()).searchParams.has('seance'), false, 'Consumed notification does not reopen on refresh');
+        const seanceCalendrier = `#calendar .fc-timegrid-col [data-seance-id="${seanceMenu.id}"]`;
+        await notificationPage.waitForSelector(seanceCalendrier);
+        const couleurInitiale = await notificationPage.$eval(seanceCalendrier, el => el.style.backgroundColor);
+        await notificationPage.click("#edit-seance-button");
+        await notificationPage.waitForSelector("#seance-intervenant:not(:disabled)");
+        assert.deepEqual(await notificationPage.select("#seance-intervenant", String(professeurBravoId)), [String(professeurBravoId)]);
+        assert.equal(await notificationPage.$eval("#seance-intervenant", el => el.value), String(professeurBravoId), "Choosing a performer must not reset the select");
+        const reponseEdition = notificationPage.waitForResponse(r =>
+          r.url().endsWith(`/api/seances/${seanceMenu.id}`) && r.request().method() === "PUT"
+        );
+        await notificationPage.click("#save-seance-button");
+        const edition = await reponseEdition;
+        assert.equal(edition.status(), 200, await edition.text());
+        const sauvegardee = (await edition.json()).seance;
+        assert.equal(sauvegardee.intervenant_id, professeurBravoId);
+        await notificationPage.waitForSelector("#detail-modal:not(.hidden)");
+        assert.equal(await notificationPage.$eval("#detail-account", el => el.textContent), sauvegardee.intervenant_nom);
+        assert.notEqual(await notificationPage.$eval(seanceCalendrier, el => el.style.backgroundColor), couleurInitiale);
+        const restauration = await alpha.request("PUT", `/api/seances/${seanceMenu.id}`, {
+          ...JSON.parse(edition.request().postData()),
+          intervenant_id: alphaId,
+        });
+        assertStatus(restauration, 200, "Restore the original performer after testing the edit");
+        console.log("session reassignment: PASS (form, persisted performer, information and calendar color)");
         await notificationPage.close();
         const loginContext = await browser.createBrowserContext();
         const loginPage = await loginContext.newPage();

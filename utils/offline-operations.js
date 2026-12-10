@@ -23,7 +23,7 @@ async function executerAvecRecuOffline(controller, req, res, next, scope) {
     throw erreurOffline(400, "Opération hors ligne invalide.", "OFFLINE_INVALID");
   }
   const chemin = req.originalUrl.split("?")[0];
-  if (!/^\/api\/(seances|indisponibilites)(?:\/\d+(?:\/(horaire|duree|statut|plage|dupliquer|repeter))?|\/dupliquer-semaine)?$/.test(chemin)) {
+  if (!/^\/api\/(seances|indisponibilites)(?:\/\d+(?:\/(horaire|duree|statut|plage|dupliquer|repeter|tarif))?|\/dupliquer-semaine)?$/.test(chemin)) {
     throw erreurOffline(400, "Cette action nécessite une connexion.", "OFFLINE_UNSUPPORTED");
   }
   const revision = req.get("X-Offline-Revision") || "";

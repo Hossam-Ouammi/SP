@@ -47,6 +47,7 @@ const projectionSeancesBackup = `
   seances.prix,
   seances.statut_paiement,
   seances.tarif_horaire_applique,
+  seances.tarif_horaire_personnalise,
   seances.cree_par,
   seances.modifie_par,
   seances.created_at,

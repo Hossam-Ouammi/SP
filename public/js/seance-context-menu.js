@@ -47,45 +47,19 @@ export function creerMenuContextuelSeance({ id = "seance-context-menu", label = 
   document.addEventListener("scroll", repositionnement, true);
   window.addEventListener("resize", repositionnement);
 
-  function ouvrir({ seance, seances = [seance], info, peutModifier, onAction,
+  function ouvrir({ seance, info, peutModifier, onAction,
     libelleSelection = (selection) => selection.etudiant || "Séance",
     actions = [["information", "Informations"], ["dupliquer", "Dupliquer"], ["repeter", "Répéter"], ["supprimer", "Supprimer"]],
   }) {
     fermer();
     origine = info?.el || document.activeElement;
     menu.replaceChildren();
-    let selection = seance;
     const titre = document.createElement("div");
     titre.className = "seance-context-menu-title";
     titre.textContent = libelleSelection(seance);
     menu.appendChild(titre);
 
-    const boutons = [];
-    function actualiserActions() {
-      titre.textContent = libelleSelection(selection);
-      boutons.forEach((bouton) => {
-        bouton.disabled = bouton.dataset.action !== "information" && !peutModifier(selection);
-      });
-    }
-
-    if (seances.length > 1) {
-      const choix = document.createElement("select");
-      choix.className = "seance-context-menu-choice";
-      choix.setAttribute("aria-label", "Choisir une séance parmi celles qui se chevauchent");
-      seances.forEach((candidate) => {
-        const option = document.createElement("option");
-        option.value = String(candidate.id);
-        option.textContent = `${candidate.etudiant || "Séance"} · ${candidate.heure_debut}–${candidate.heure_fin}`;
-        option.selected = Number(candidate.id) === Number(seance.id);
-        choix.appendChild(option);
-      });
-      choix.addEventListener("change", () => {
-        selection = seances.find((candidate) => String(candidate.id) === choix.value);
-        actualiserActions();
-      });
-      menu.appendChild(choix);
-    }
-
+    const modifiable = peutModifier(seance);
     for (const [action, libelle] of actions) {
       const bouton = document.createElement("button");
       bouton.type = "button";
@@ -93,15 +67,14 @@ export function creerMenuContextuelSeance({ id = "seance-context-menu", label = 
       bouton.dataset.action = action;
       bouton.setAttribute("role", "menuitem");
       bouton.textContent = libelle;
+      bouton.disabled = action !== "information" && !modifiable;
       bouton.addEventListener("click", () => {
         if (bouton.disabled) return;
         fermer();
-        onAction(action, selection);
+        onAction(action, seance);
       });
-      boutons.push(bouton);
       menu.appendChild(bouton);
     }
-    actualiserActions();
     menu.hidden = false;
     // Clamp to the viewport, including when tapped at its lower/right edge.
     const rect = info?.el?.getBoundingClientRect();
@@ -110,7 +83,7 @@ export function creerMenuContextuelSeance({ id = "seance-context-menu", label = 
     const y = event?.clientY || rect?.bottom || 8;
     menu.style.left = `${Math.max(8, Math.min(x, document.documentElement.clientWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8))}px`;
-    boutons[0].focus({ preventScroll: true });
+    menu.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
   }
 
   return { ouvrir, fermer };

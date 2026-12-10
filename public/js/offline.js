@@ -1,9 +1,11 @@
+import { obtenirTarifParDefautSeance } from "./session-rate.js";
+
 // Calendar-only offline store. No passwords, session tokens or admin records.
 const DB_NAME = "sp-offline-calendar-v1";
 const MAX_AGE = 7 * 86400000;
 const TAB_ID = crypto.randomUUID();
 const READS = new Set(["/api/auth/me", "/api/seances", "/api/seances/options", "/api/indisponibilites", "/api/dashboard/indisponibilites", "/api/settings", "/api/equipe/professeurs", "/api/equipe/tarification", "/api/team-memberships/available"]);
-const MUTATION = /^\/api\/(seances|indisponibilites)(?:\/(-?\d+)(?:\/(horaire|duree|statut|plage|dupliquer|repeter))?|\/(dupliquer-semaine))?$/;
+const MUTATION = /^\/api\/(seances|indisponibilites)(?:\/(-?\d+)(?:\/(horaire|duree|statut|plage|dupliquer|repeter|tarif))?|\/(dupliquer-semaine))?$/;
 let database, synchronisation, connexionPerdue = navigator.onLine === false, csrf = "";
 const clone = value => structuredClone(value);
 const erreur = (message, code = "OFFLINE_UNSUPPORTED") => Object.assign(new Error(message), { code });
@@ -112,10 +114,33 @@ function projeter(data, op, state) {
   let seance = { ...source, ...body, ...perso };
   if (cible.action === "statut") seance.statut_seance = body.statut_seance;
   if (copie) seance = { ...source, ...body, ...perso, est_essai: false, statut_seance: "planifiee" };
+  if (copie) seance.tarif_horaire_personnalise = null;
+  const equipeTarif = state.snapshots["/api/seances/options"]?.data?.options?.equipes
+    ?.find(item => Number(item.id) === Number(seance.handler_id));
+  if (seance.tarif_horaire_personnalise != null) {
+    seance.tarif_horaire_applique = Number(seance.tarif_horaire_personnalise);
+  } else if (!source || copie || Number(source.intervenant_id) !== Number(seance.intervenant_id) ||
+      source.matiere !== seance.matiere || Object.hasOwn(body, "tarif_horaire_personnalise")) {
+    seance.tarif_horaire_applique = obtenirTarifParDefautSeance({
+      equipe: equipeTarif, intervenantId: seance.intervenant_id, matiere: seance.matiere,
+      date: seance.date, heureDebut: seance.heure_debut,
+    });
+  }
   if (!seance.statut_seance) seance.statut_seance = "planifiee";
   seance.duree_minutes = Number(seance.duree_minutes || 60);
   seance.heure_fin = heure(minutes(seance.heure_debut) + seance.duree_minutes);
-  seance.intervenant_nom ||= data.seances.find(row => Number(row.intervenant_id) === Number(seance.intervenant_id))?.intervenant_nom || (Number(seance.intervenant_id) === state.owner ? state.profil?.utilisateur?.nom : "");
+  const intervenantId = Number(seance.intervenant_id);
+  const affectationModifiee = source && Number(source.intervenant_id) !== intervenantId;
+  if (affectationModifiee || !seance.intervenant_nom) {
+    const options = state.snapshots["/api/seances/options"]?.data?.options;
+    const equipe = options?.equipes?.find(item => Number(item.id) === Number(seance.handler_id));
+    const intervenants = equipe?.intervenants || options?.intervenants || [];
+    const intervenant = intervenants.find(item => Number(item.id) === intervenantId);
+    const seanceDuRealisateur = data.seances.find(row => Number(row.intervenant_id) === intervenantId && row.intervenant_nom);
+    seance.intervenant_nom = intervenant?.nom || seanceDuRealisateur?.intervenant_nom ||
+      (intervenantId === state.owner ? state.profil?.utilisateur?.nom : "") || "";
+    if (affectationModifiee) seance.compte = seance.intervenant_nom;
+  }
   const nombre = cible.action === "repeter" ? Number(body.nombre_semaines || 1) : !cible.id ? Number(body.nombre_semaines || 1) : 1;
   const resultats = [];
   if (source && !copie) supprimer(source.id);
@@ -159,6 +184,18 @@ async function mettreEnAttente(path, method, body) {
     if (state.queue.length >= 200) throw erreur("200 modifications sont déjà en attente. Synchronisez avant de continuer.");
     const data = appliquer(state);
     const source = cible.id && data[cible.type].find(row => Number(row.id) === cible.id);
+    if (Object.hasOwn(body, "tarif_horaire_personnalise") || cible.action === "tarif") {
+      const roles = user?.scope?.roles || state.profil?.scope?.roles || [];
+      if (!roles.includes("handler") || Number(source?.handler_id || body.handler_id) !== state.owner) {
+        throw erreur("Seul le Handler de cette équipe peut modifier le tarif.");
+      }
+      const valeur = body.tarif_horaire_personnalise;
+      if ((cible.action === "tarif" && (valeur == null || String(valeur).trim() === "")) ||
+          (valeur != null && String(valeur).trim() !== "" &&
+           (!Number.isInteger(Number(valeur)) || Number(valeur) < 0 || Number(valeur) > 100000))) {
+        throw erreur("Le tarif doit être un entier entre 0 et 100000 DH.");
+      }
+    }
     if (cible.id && !source) throw erreur("Cet élément n'est pas disponible hors ligne.");
     if (source?.est_seance_confidentielle) throw erreur("Cet élément n'est pas modifiable.");
     if (cible.id > 0 && !source.offline_revision) throw erreur("Rechargez ce calendrier en ligne une fois avant de le modifier hors ligne.");

@@ -50,6 +50,7 @@ const colonnesBackupHandler = Object.freeze([
   ["prix", (seance) => seance.prix],
   ["statut_paiement", (seance) => seance.statut_paiement],
   ["tarif_horaire_snapshot", (seance) => seance.tarif_horaire_applique],
+  ["tarif_horaire_personnalise", (seance) => seance.tarif_horaire_personnalise],
 ]);
 
 const colonnesBackupAdmin = Object.freeze([
@@ -75,6 +76,7 @@ const colonnesBackupAdmin = Object.freeze([
   ["prix", (seance) => seance.prix],
   ["statut_paiement", (seance) => seance.statut_paiement],
   ["tarif_horaire_applique", (seance) => seance.tarif_horaire_applique],
+  ["tarif_horaire_personnalise", (seance) => seance.tarif_horaire_personnalise],
   ["cree_par_id", (seance) => seance.cree_par],
   ["cree_par", (seance) => seance.createur_nom],
   ["cree_par_public", (seance) => seance.createur_public_id],

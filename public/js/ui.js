@@ -329,7 +329,13 @@ const elements = {
   dashboardPersonFilter: document.getElementById("dashboard-person-filter"),
   calendrierSection: document.getElementById("calendrier-section"),
   calendarSettingsPanel: document.getElementById("calendar-settings-panel"),
+  calendarModeGroup: document.getElementById("calendar-mode-tabs"),
   calendarModeTabs: Array.from(document.querySelectorAll("[data-calendar-mode]")),
+  overlappingSessionsModal: document.getElementById("overlapping-sessions-modal"),
+  overlappingSessionsList: document.getElementById("overlapping-sessions-list"),
+  calendarNavigation: document.getElementById("calendar-navigation"),
+  calendarNavigationTitle: document.getElementById("calendar-navigation-title"),
+  calendarNavigationToday: document.getElementById("calendar-navigation-today"),
   repetitionModal: document.getElementById("repeat-session-modal"),
   repetitionForm: document.getElementById("repeat-session-form"),
   repetitionWeeks: document.getElementById("repeat-session-weeks"),
@@ -337,6 +343,7 @@ const elements = {
   repetitionError: document.getElementById("repeat-session-error"),
   repetitionSubmit: document.getElementById("repeat-session-submit"),
   homeSection: document.getElementById("home-section"),
+  homeViewNav: document.getElementById("home-view-tabs"),
   homeViewTabs: Array.from(document.querySelectorAll("[data-home-view]")),
   workspaceMenu: document.getElementById("workspace-menu"),
   workspaceBackdrop: document.getElementById("workspace-backdrop"),
@@ -904,19 +911,6 @@ function obtenirProfesseursCalendrierCentral() {
   );
 }
 
-function construireDonneesDisponibiliteCalendrierCentral() {
-  return {
-    // La disponibilité globale dépend uniquement des Professeurs de l'équipe.
-    // Les indisponibilités personnelles du Handler restent réservées à son
-    // calendrier public et à sa propre vue.
-    intervenants: obtenirProfesseursCalendrierCentral(),
-    seances: etat.seances,
-    indisponibilites: etat.indisponibilites,
-    handlerId: Number(etat.utilisateur?.id || 0) || null,
-    plageHoraire: obtenirPlageCalendrierEffective(),
-  };
-}
-
 function obtenirIntervenantsCalendrierCentral() {
   const handlerId = Number(etat.utilisateur?.id || 0);
   return [
@@ -926,6 +920,9 @@ function obtenirIntervenantsCalendrierCentral() {
 }
 
 function normaliserFiltreCalendrierCentral(valeur = etat.filtreCalendrierPersonne) {
+  if (utilisateurEstProfesseur() && !utilisateurEstHandler()) {
+    return String(etat.utilisateur.id);
+  }
   const filtre = String(valeur || "global");
   if (filtre === "global") {
     return "global";
@@ -968,8 +965,8 @@ function obtenirSeancesVueGlobaleHandlerCalendrierCentral() {
 
   return (Array.isArray(etat.seances) ? etat.seances : []).filter(
     (seance) =>
-      Number(seance?.handler_id) === handlerId ||
-      Number(seance?.intervenant_id) === handlerId
+      !seanceEstMasqueePourConfidentialite(seance) &&
+      (Number(seance?.handler_id) === handlerId || Number(seance?.intervenant_id) === handlerId)
   );
 }
 
@@ -989,10 +986,12 @@ function rendreFiltreCalendrierCentral() {
   const select = elements.dashboardPersonFilter;
   synchroniserFiltreCalendrierSelonEquipe();
   const visible = utilisateurEstHandler() || utilisateurEstProfesseur();
+  const modePersonnel = etat.sectionActive === "indisponibilites";
+  const vuePersonnelle = visible && (modePersonnel || normaliserFiltreCalendrierCentral() === String(etat.utilisateur.id));
+  elements.calendarModeGroup?.toggleAttribute("inert", !vuePersonnelle || !utilisateurPeutVoirIndisponibilites());
   elements.dashboardPersonFilterField?.classList.toggle("hidden", !visible);
   if (!select || !visible) return;
 
-  const modePersonnel = etat.sectionActive === "indisponibilites";
   const possedeProfesseurs = utilisateurEstHandler() && obtenirProfesseursCalendrierCentral().length > 0;
   const desactive = modePersonnel || !possedeProfesseurs;
   select.disabled = desactive;
@@ -1021,52 +1020,6 @@ function obtenirPasCreneauCalendrierCentral() {
   return 30;
 }
 
-function appliquerCouleursEquipeAuxSeancesCalendrier(seances = []) {
-  return (Array.isArray(seances) ? seances : []).map((seance) => {
-    const utilisateurId = Number(etat.utilisateur?.id || 0);
-    const handlerId = Number(seance?.handler_id || 0);
-    const intervenantId = Number(seance?.intervenant_id || 0);
-
-    // Les séances normales de l'équipe suivent la couleur du réalisateur.
-    // Si le Handler courant intervient comme Professeur dans l'équipe d'un
-    // autre Handler, la couleur de cette équipe d'origine permet de distinguer
-    // immédiatement ces séances, y compris dans la Vue globale.
-    const estSeancePersonnelleExterne =
-      utilisateurEstHandler() &&
-      intervenantId === utilisateurId &&
-      handlerId > 0 &&
-      handlerId !== utilisateurId;
-    const identiteCouleur = utilisateurEstHandler()
-      ? estSeancePersonnelleExterne
-        ? handlerId
-        : intervenantId
-      : handlerId;
-    const palette = creerPaletteMembrePlateforme(identiteCouleur);
-    return palette
-      ? {
-          ...seance,
-          intervenant_couleur_calendrier: palette.backgroundColor,
-          intervenant_palette_calendrier: palette,
-        }
-      : seance;
-  });
-}
-
-// Dans l'agenda personnel, la couleur identifie l'équipe qui a créé la séance.
-// Un même Handler conserve ainsi la même couleur que dans les autres vues.
-function appliquerCouleursHandlersAuxSeancesPersonnelles(seances = []) {
-  return (Array.isArray(seances) ? seances : []).map((seance) => {
-    const paletteHandler = creerPaletteMembrePlateforme(Number(seance?.handler_id || 0));
-    return paletteHandler
-      ? {
-          ...seance,
-          intervenant_couleur_calendrier: paletteHandler.backgroundColor,
-          intervenant_palette_calendrier: paletteHandler,
-        }
-      : seance;
-  });
-}
-
 function mettreAJourFiltreCalendrierCentral() {
   if (elements.calendar) {
     elements.calendar.dataset.centralCalendarMode = utilisateurEstHandler() && etat.sectionActive !== "indisponibilites" ? "central" : "";
@@ -1093,6 +1046,15 @@ function obtenirDonneesCalendrierIndisponibilitesPersonnelles() {
   };
 }
 
+function obtenirPaletteSeanceDansEspace(seance) {
+  const estEquipeDuHandler = utilisateurEstHandler() &&
+    Number(seance.handler_id) === Number(etat.utilisateur?.id);
+  const compteId = estEquipeDuHandler
+    ? seance.intervenant_id
+    : seance.handler_id;
+  return creerPaletteMembrePlateforme(compteId);
+}
+
 function rafraichirEvenementsCalendrier() {
   synchroniserFiltreCalendrierSelonEquipe();
 
@@ -1100,17 +1062,15 @@ function rafraichirEvenementsCalendrier() {
     const donneesPersonnelles = obtenirDonneesCalendrierIndisponibilitesPersonnelles();
     mettreAJourEvenements(
       etat.calendrier,
-      appliquerCouleursHandlersAuxSeancesPersonnelles(donneesPersonnelles.seances),
-      donneesPersonnelles.indisponibilites
+      donneesPersonnelles.seances,
+      donneesPersonnelles.indisponibilites,
+      { obtenirPaletteSeance: obtenirPaletteSeanceDansEspace }
     );
   } else if (etat.calendrier) {
     const filtre = normaliserFiltreCalendrierCentral();
     etat.filtreCalendrierPersonne = filtre;
     const personneId = filtre === "global" ? null : Number(filtre);
-    // La vue globale réunit l'activité de l'équipe du Handler et toutes les
-    // séances où il intervient lui-même comme Professeur dans une autre équipe.
-    // Le calcul d'indisponibilité collective reste, lui, limité aux Professeurs
-    // actifs de sa propre équipe.
+    // La vue globale inclut aussi les séances réalisées par le Handler pour une autre équipe.
     const seancesFiltrees = personneId
       ? obtenirSeancesPersonneCalendrierCentral(personneId)
       : utilisateurEstHandler()
@@ -1118,18 +1078,15 @@ function rafraichirEvenementsCalendrier() {
         : etat.seances;
     const indisponibilitesFiltrees = personneId
       ? obtenirIndisponibilitesPersonneCalendrierCentral(personneId)
-      : etat.indisponibilites;
-    const seancesCalendrier = appliquerCouleursEquipeAuxSeancesCalendrier(seancesFiltrees);
+      : [];
     mettreAJourEvenements(
       etat.calendrier,
-      seancesCalendrier,
+      seancesFiltrees,
       indisponibilitesFiltrees,
-      utilisateurEstHandler()
-        ? {
-            vue: personneId ? "complete" : "central",
-            disponibilites: construireDonneesDisponibiliteCalendrierCentral(),
-          }
-        : undefined
+      {
+        vue: personneId ? "complete" : "seances",
+        obtenirPaletteSeance: obtenirPaletteSeanceDansEspace,
+      }
     );
   }
 
@@ -1955,6 +1912,7 @@ function appliquerEquipeSeanceSelectionnee() {
   etat.catalogue.matieres = normaliserListeCatalogue(equipe.matieres);
   etat.catalogue.intervenants = normaliserIntervenantsSeance(equipe.intervenants);
   rendreOptionsCatalogueSeance();
+  mettreAJourEtapesFormulaireSeance();
 }
 
 function initialiserCatalogueSeanceParDefaut() {
@@ -2096,9 +2054,6 @@ function rendreOptionsIntervenantsSeance() {
   }
 
   const valeurCourante = Number(select.value || 0);
-  const seanceEnEdition =
-    elements.seanceForm?.dataset.mode === "modification" ? etat.seanceSelectionnee : null;
-  const intervenantSeance = Number(seanceEnEdition?.intervenant_id || 0);
   const intervenants = obtenirIntervenantsEligiblesPourCreneauSeance();
 
   select.replaceChildren();
@@ -2111,10 +2066,7 @@ function rendreOptionsIntervenantsSeance() {
     });
   }
 
-  definirIntervenantSeanceSelectionne(
-    intervenantSeance || valeurCourante,
-    { obligatoire: true }
-  );
+  definirIntervenantSeanceSelectionne(valeurCourante, { obligatoire: true });
 }
 
 function definirChampsSeanceDesactives(champs, desactives) {
@@ -2499,6 +2451,7 @@ function attacherEcouteurs() {
   attacherGestesHome();
   elements.loginForm?.addEventListener("submit", gererConnexion);
   elements.dashboardPersonFilter?.addEventListener("change", () => {
+    fermerMenusCalendrier();
     etat.filtreCalendrierPersonne = elements.dashboardPersonFilter.value || "global";
     etat.filtreCalendrierForceMoiSansEquipe = false;
     rafraichirEvenementsCalendrier();
@@ -2682,6 +2635,9 @@ function attacherEcouteurs() {
   elements.calendarModeTabs.forEach((bouton) => {
     bouton.addEventListener("click", () => afficherSectionApplication(bouton.dataset.calendarMode));
   });
+  for (const action of ["prev", "next", "today"]) {
+    elements.calendarNavigation?.querySelector(`[data-calendar-navigation="${action}"]`)?.addEventListener("click", () => etat.calendrier?.[action]());
+  }
   elements.homeViewTabs.forEach((bouton) => {
     const choisir = () => afficherSectionApplication(bouton.dataset.homeView === "calendrier" ? etat.modeCalendrier : "aujourdhui");
     bouton.addEventListener("click", choisir);
@@ -3043,7 +2999,9 @@ function initialiserCalendrierSiNecessaire() {
     canResizeIndisponibilite: (indisponibilite) => etat.sectionActive === "indisponibilites" && peutRedimensionnerIndisponibilite(indisponibilite),
     selectionMobileRapide: true,
     navigationZoom: true,
-    onDatesSet: () => {
+    navigationExterne: elements.calendarNavigation,
+    onDatesSet: ({ view }) => {
+      mettreAJourNavigationCalendrier(view);
       if (etat.calendrier?.view.type === "dayGridMonth") etat.duplicationFantome?.annuler();
       fermerMenusCalendrier();
       rafraichirEvenementsCalendrier();
@@ -3054,6 +3012,16 @@ function initialiserCalendrierSiNecessaire() {
   demarrerHorlogeCalendriers();
   mettreAJourModesCalendrier();
   rafraichirEvenementsCalendrier();
+}
+
+function mettreAJourNavigationCalendrier(vue = etat.calendrier?.view) {
+  if (!vue || !elements.calendarNavigationTitle) return;
+  if (elements.calendarNavigationTitle.textContent !== vue.title) {
+    elements.calendarNavigationTitle.textContent = vue.title;
+  }
+  const date = obtenirDateLocaleIso();
+  elements.calendarNavigationToday.disabled = date >= vue.currentStart.toISOString().slice(0, 10) &&
+    date < vue.currentEnd.toISOString().slice(0, 10);
 }
 
 function peutRedimensionnerIndisponibilite(indisponibilite) {
@@ -3273,6 +3241,7 @@ function afficherSectionApplication(section) {
   };
 
   const estHome = ["dashboard", "indisponibilites", "aujourdhui"].includes(sectionDemandee);
+  elements.homeViewNav?.classList.toggle("hidden", !estHome);
   elements.todaySection.classList.toggle("hidden", !estHome || etat.homeVue !== "aujourdhui" || !utilisateurPeutVoirAujourdhui());
   elements.dashboardSection.classList.toggle("hidden", !estHome || etat.homeVue !== "calendrier");
   elements.homeViewTabs.forEach((onglet) => {
@@ -6935,6 +6904,7 @@ function actualiserHorlogeCalendriers() {
   [etat.calendrier].forEach((calendrier) => {
     mettreAJourHorlogeCalendrier(calendrier, fuseauHoraire);
   });
+  mettreAJourNavigationCalendrier();
 }
 
 function demarrerHorlogeCalendriers() {
@@ -7247,11 +7217,11 @@ function creerCarteSeanceAujourdhui(seance) {
 
   const carte = document.createElement("span");
   carte.className = `today-item today-item-${seance.statut_seance}`;
-  const paletteHandler = creerPaletteMembrePlateforme(seance.handler_id);
-  if (paletteHandler) {
-    carte.classList.add("today-item-handler-colored");
-    carte.style.setProperty("--today-handler-border", paletteHandler.borderColor);
-    carte.style.setProperty("--today-handler-background", paletteHandler.backgroundColor);
+  const palette = estConfidentielle ? null : obtenirPaletteSeanceDansEspace(seance);
+  if (palette) {
+    carte.classList.add("today-item-account-colored");
+    carte.style.setProperty("--today-account-border", palette.borderColor);
+    carte.style.setProperty("--today-account-background", palette.backgroundColor);
   }
   if (estConfidentielle) {
     carte.classList.add("today-item-confidentielle");
@@ -10648,6 +10618,9 @@ let menuActionsIndisponibilite = null;
 function fermerMenusCalendrier() {
   menuActionsSeance?.fermer();
   menuActionsIndisponibilite?.fermer();
+  if (elements.overlappingSessionsModal && !elements.overlappingSessionsModal.classList.contains("hidden")) {
+    fermerModal(elements.overlappingSessionsModal);
+  }
 }
 
 function ouvrirMenuActionsIndisponibilite(indisponibilite, info) {
@@ -10685,11 +10658,49 @@ function ouvrirMenuActionsSeance(seance, info) {
   if (!seance || etat.sectionActive !== "dashboard") return;
   if (seanceEstMasqueePourConfidentialite(seance)) return;
   fermerMenusCalendrier();
-  menuActionsSeance ||= creerMenuContextuelSeance();
   const chevauchantes = obtenirSeancesChevauchantesVisibles(seance);
+  if (chevauchantes.length <= 1) {
+    afficherMenuActionsSeance(seance, info);
+    return;
+  }
+
+  const lignes = chevauchantes.map((candidate) => {
+    const ligne = document.createElement("li");
+    const bouton = document.createElement("button");
+    bouton.type = "button";
+    bouton.className = "button secondary overlapping-session-option";
+    const identite = document.createElement("span");
+    const titre = document.createElement("strong");
+    titre.textContent = candidate.etudiant || "Séance";
+    identite.appendChild(titre);
+    const details = [candidate.matiere, candidate.intervenant_nom].filter(Boolean);
+    if (details.length) {
+      const sousTitre = document.createElement("small");
+      sousTitre.textContent = details.join(" · ");
+      identite.appendChild(sousTitre);
+    }
+    const horaire = document.createElement("span");
+    horaire.className = "overlapping-session-time";
+    horaire.textContent = construirePlageHoraire(candidate);
+    bouton.append(identite, horaire);
+    bouton.addEventListener("click", () => {
+      fermerModal(elements.overlappingSessionsModal);
+      const selection = etat.calendrier?.getEventById(String(candidate.id))?.extendedProps;
+      if (etat.sectionActive === "dashboard" && selection?.type === "seance") {
+        afficherMenuActionsSeance(selection.seance, info);
+      }
+    });
+    ligne.appendChild(bouton);
+    return ligne;
+  });
+  elements.overlappingSessionsList.replaceChildren(...lignes);
+  ouvrirModal(elements.overlappingSessionsModal);
+}
+
+function afficherMenuActionsSeance(seance, info) {
+  menuActionsSeance ||= creerMenuContextuelSeance();
   menuActionsSeance.ouvrir({
     seance,
-    seances: chevauchantes.length ? chevauchantes : [seance],
     info,
     peutModifier: peutDeplacerSeanceCalendrier,
     onAction: (action, selection) => {

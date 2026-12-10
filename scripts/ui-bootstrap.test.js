@@ -389,13 +389,8 @@ assert.match(
   "Une séance de chaque Professeur doit participer au calcul collectif du créneau indisponible."
 );
 assert.match(
-  source,
-  /function construireDonneesDisponibiliteCalendrierCentral\(\)[\s\S]*?intervenants: obtenirProfesseursCalendrierCentral\(\)[\s\S]*?handlerId: Number\(etat\.utilisateur\?\.id \|\| 0\) \|\| null/,
-  "Le rendu central doit transmettre uniquement les Professeurs au calcul de fond collectif."
-);
-assert.match(
   calendrierSource,
-  /(?:if|else if) \(vue === "central"\) \{[\s\S]*?creerEvenementsIndisponibiliteCollective[\s\S]*?\.\.\.seances\.map\(transformerSeanceEnEvenement\)/,
+  /const evenementsSeances = seances[\s\S]*?transformerSeanceEnEvenement[\s\S]*?if \(vue === "central"\) \{[\s\S]*?creerEvenementsIndisponibiliteCollective[\s\S]*?\.\.\.evenementsSeances/,
   "Le calendrier central doit afficher, dans la même grille, les fonds indisponibles et les séances."
 );
 assert.match(
@@ -410,8 +405,8 @@ assert.match(
 );
 assert.match(
   source,
-  /vue: personneId \? "complete" : "central",[\s\S]*?disponibilites: construireDonneesDisponibiliteCalendrierCentral\(\)/,
-  "Le rafraîchissement Handler doit employer la vue centrale unifiée."
+  /vue: personneId \? "complete" : "seances"/,
+  "La vue globale doit rafraîchir uniquement les séances."
 );
 assert.match(
   calendrierSource,
@@ -419,9 +414,9 @@ assert.match(
   "Une indisponibilité collective doit disposer de sa présentation dédiée."
 );
 assert.match(
-  source,
-  /function appliquerCouleursEquipeAuxSeancesCalendrier\(seances = \[\]\)[\s\S]*?intervenant_palette_calendrier: palette/,
-  "Les séances du Handler doivent reprendre la palette douce attribuée à leur Réalisateur."
+  calendrierSource,
+  /function obtenirPaletteIntervenant\(seance\)[\s\S]*?creerPaletteMembrePlateforme\(seance\?\.intervenant_id\)/,
+  "Les séances doivent reprendre la couleur de leur réalisateur."
 );
 assert.match(
   source,
@@ -433,6 +428,11 @@ assert.match(
   /export function creerPaletteMembrePlateforme\(identifiant\)[\s\S]*?backgroundColor[\s\S]*?borderColor[\s\S]*?textColor/,
   "Chaque membre doit disposer d'une palette stable, douce et lisible."
 );
+const palettesMembres = Array.from({ length: 1000 }, (_, index) =>
+  calendrierTestable.creerPaletteMembrePlateforme(index + 1).backgroundColor
+);
+assert.equal(new Set(palettesMembres).size, palettesMembres.length);
+assert.equal(calendrierTestable.creerPaletteMembrePlateforme("1").backgroundColor, palettesMembres[0]);
 assert.match(
   stylesSource,
   /calendar-availability-unavailable/,
@@ -440,8 +440,8 @@ assert.match(
 );
 assert.match(
   source,
-  /function ouvrirMenuActionsSeance\(seance, info\)[\s\S]*?obtenirSeancesChevauchantesVisibles\(seance\)[\s\S]*?menuActionsSeance\.ouvrir/,
-  "Les séances concurrentes doivent être choisies dans le menu contextuel."
+  /function ouvrirMenuActionsSeance\(seance, info\)[\s\S]*?obtenirSeancesChevauchantesVisibles\(seance\)[\s\S]*?ouvrirModal\(elements\.overlappingSessionsModal\)/,
+  "Une fenêtre doit permettre de choisir la séance avant le menu contextuel."
 );
 assert.doesNotMatch(
   vueSource,
@@ -604,16 +604,8 @@ assert.match(
   /id="monetisation-results"[\s\S]*?class="monetisation-results hidden"[\s\S]*?hidden[\s\S]*?inert/,
   "Les résultats et le relevé doivent être masqués avant le premier calcul."
 );
-assert.match(
-  sectionMonetisation,
-  /id="monetisation-download-statement-button"[\s\S]*?hidden[\s\S]*?disabled/,
-  "Le bouton de téléchargement doit être masqué et désactivé avant le calcul."
-);
-assert(
-  sectionMonetisation.indexOf('id="monetisation-download-statement-button"') >
-    sectionMonetisation.indexOf('id="monetisation-totals-by-intervenant"'),
-  "Le bouton de téléchargement doit rester après les totaux de monétisation."
-);
+assert.doesNotMatch(sectionMonetisation, /id="monetisation-download-statement-button"/,
+  "Chaque bénéficiaire dispose de son relevé, sans téléchargement multi-professeurs.");
 assert.match(
   source,
   /function afficherSelectionIntervenantsMonetisation\(\)[\s\S]*?document\.createElement\("input"\)[\s\S]*?caseACocher\.type = "checkbox"[\s\S]*?caseACocher\.addEventListener\("change"[\s\S]*?texte\.textContent = intervenant\.nom/,
@@ -626,7 +618,7 @@ assert.match(
 );
 assert.match(
   source,
-  /function mettreAJourVisibiliteResultatsMonetisation\(\)[\s\S]*?monetisationResultatsVisibles[\s\S]*?monetisationResults.*classList\.toggle\("hidden"[\s\S]*?monetisationResults\.hidden[\s\S]*?monetisationDownloadStatementButton\.hidden/,
+  /function mettreAJourVisibiliteResultatsMonetisation\(\)[\s\S]*?monetisationResultatsVisibles[\s\S]*?monetisationResults.*classList\.toggle\("hidden"[\s\S]*?monetisationResults\.hidden[\s\S]*?mettreAJourEtatExportMonetisationPersonnalise\(\)/,
   "La visibilité des résultats de monétisation doit être pilotée par un état explicite."
 );
 assert.match(
@@ -656,8 +648,8 @@ assert.match(
 );
 assert.match(
   source,
-  /async function gererTelechargementReleveMonetisation\(\)[\s\S]*?const globale = etat\.monetisationGlobales === true[\s\S]*?mode: "global"[\s\S]*?intervenant_ids: intervenantsSelectionnes/,
-  "Le relevé PDF doit reprendre le mode global et les réalisateurs sélectionnés."
+  /async function gererTelechargementReleveMonetisation\(intervenantId, bouton\)[\s\S]*?const globale = etat\.monetisationGlobales === true[\s\S]*?mode: "global"[\s\S]*?intervenant_ids: \[Number\(intervenantId\)\]/,
+  "Chaque relevé PDF reprend la période calculée et un seul bénéficiaire."
 );
 assert.match(
   source,

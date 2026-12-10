@@ -29,17 +29,20 @@ const puppeteer = require('puppeteer');
         const actions = [...panel.querySelectorAll('.form-actions button')].map(rect);
         const dateInput = document.getElementById('unavailability-modal-date');
         const date = rect(dateInput), dateField = rect(dateInput.closest('.field'));
+        const fontSize = el => parseFloat(getComputedStyle(el).fontSize) * el.currentCSSZoom;
+        const mobile = matchMedia('(max-width: 720px), (pointer: coarse)').matches;
         return { height: panel.scrollHeight, overflow: panel.scrollWidth > panel.clientWidth + 1,
           dateFits: Math.abs(date.width - dateField.width) < 1 && date.left >= dateField.left && date.right <= dateField.right + 1,
           dateNativeWidthReset: getComputedStyle(dateInput).appearance === 'none' && getComputedStyle(dateInput).minInlineSize === '0px',
           centeredTime: [...panel.querySelectorAll('.time-select-row select')].every(el => getComputedStyle(el).textAlign === 'center' && getComputedStyle(el).textAlignLast === 'center'),
           regularTime: [...panel.querySelectorAll('.time-select-row select')].every(el => {
-            const s = getComputedStyle(el);
-            return s.fontWeight === '400' && Math.abs(parseFloat(s.fontSize) * (parseFloat(s.zoom) || 1) - 13) < .1;
+            const style = getComputedStyle(el);
+            return style.fontWeight === '400' && style.fontSizeAdjust === (mobile ? '0.44' : 'none') &&
+              Math.abs(fontSize(el) - (mobile ? 16 : 13)) < .1;
           }),
           timesRow: Math.abs(times[0].top - times[1].top) < 1,
           actionsRow: Math.abs(actions[0].top - actions[1].top) < 1,
-          focusSafe: [...panel.querySelectorAll('select, input[type="date"]')].every(el => parseFloat(getComputedStyle(el).fontSize) >= 16),
+          focusSafe: [...panel.querySelectorAll('select, input[type="date"]')].every(el => fontSize(el) >= 16),
           controls: times.every(r => r.width > 100), width: rect(panel).width };
       });
       assert.ok(measures.height < 480, JSON.stringify({ width, ...measures }));

@@ -6,8 +6,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f5f7fb",
-  "theme_color": "#164fdc",
+  "background_color": "#fdfbfa",
+  "theme_color": "#bd3847",
   "gcm_sender_id": "103953800507",
   "icons": [
     {

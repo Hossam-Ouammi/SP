@@ -30,7 +30,7 @@ const puppeteer = require("puppeteer");
       window.calls = [];
       window.testUI.ouvrirCreationIndisponibilite = ouvrirFormulaireCreationIndisponibiliteDepuisCalendrier;
       ouvrirFormulaireCreation = () => calls.push("seance");
-      ouvrirDetailSeance = () => calls.push("detail");
+      ouvrirDetailSeance = (seance) => { calls.push("detail"); window.selectedDetailId = seance.id; };
       ouvrirFormulaireCreationIndisponibiliteDepuisCalendrier = () => calls.push("indisponibilite");
       demarrerHorlogeCalendriers = () => {};
       gererDeconnexion = () => calls.push("logout");
@@ -45,7 +45,7 @@ const puppeteer = require("puppeteer");
       document.getElementById("current-user-public-id").textContent = "ID : HD-001";
       etat.seances = [
         { id: 1, handler_id: 1, intervenant_id: 1, date: "2034-06-05", heure_debut: "10:00", heure_fin: "11:00", etudiant: "Personnel", statut_seance: "planifiee" },
-        { id: 2, handler_id: 1, intervenant_id: 2, date: "2034-06-05", heure_debut: "12:00", heure_fin: "13:00", etudiant: "Equipe", statut_seance: "planifiee" },
+        { id: 2, handler_id: 1, intervenant_id: 2, date: "2034-06-05", heure_debut: "10:30", heure_fin: "11:30", etudiant: "Equipe", statut_seance: "planifiee" },
         { id: 3, handler_id: 3, intervenant_id: 1, date: "2034-06-05", heure_debut: "14:00", heure_fin: "15:00", etudiant: "Externe", statut_seance: "planifiee" },
       ];
       etat.indisponibilites = [
@@ -57,6 +57,16 @@ const puppeteer = require("puppeteer");
       etat.calendrier.gotoDate("2034-06-05");
       window.firstCalendar = etat.calendrier;
     });
+    const couleursSeances = () => page.evaluate(() =>
+      Object.fromEntries(testUI.etat.calendrier.getEvents()
+        .filter(event => event.extendedProps.type === "seance")
+        .map(event => [event.id, event.backgroundColor]))
+    );
+    const couleursGlobales = await couleursSeances();
+    assert.equal(couleursGlobales["1"], "hsl(138 56% 87%)", "The existing green remains assigned to the first account");
+    const couleurHandlerExterne = await page.evaluate(() => creerPaletteMembrePlateforme(3).backgroundColor);
+    assert.equal(couleursGlobales["3"], couleurHandlerExterne, "A dual-role account sees the other team's Handler color");
+    assert.notEqual(couleursGlobales["2"], couleursGlobales["1"], "Different performers in the same team have different colors");
     assert.equal(await page.evaluate(() => testUI.etat.calendrier.getOption('selectable')), false,
       'The first render already disables blue range selection, before any mode switch');
     assert.equal(await page.evaluate(() => testUI.etat.calendrier.getOption('selectAllow')()), false,
@@ -73,6 +83,9 @@ const puppeteer = require("puppeteer");
     assert.ok(await page.$("#today-date-label"));
     assert.equal(await page.$eval("#dashboard-section", el => el.classList.contains("hidden")), true);
     assert.equal(await page.$eval("#home-today-tab #today-count", el => el.textContent), "3");
+    assert.deepEqual(await page.$$eval("#today-list .today-item", cards =>
+      cards.map(card => card.style.getPropertyValue("--today-account-background"))
+    ), [couleursGlobales["1"], couleursGlobales["2"], couleursGlobales["3"]]);
     assert.ok(await page.$("#workspace-menu .sidebar-brand #current-user-name"));
     assert.equal(await page.$("#workspace-menu .sidebar-profile"), null);
     assert.equal(await page.$(".topbar #current-user-name"), null);
@@ -87,8 +100,28 @@ const puppeteer = require("puppeteer");
     });
     assert.equal(await page.$eval("#today-count", el => el.classList.contains("hidden")), true);
     await page.click("#home-calendar-tab");
+    const dispositionCalendrier = () => page.$$eval(
+      "#calendar-mode-tabs, #calendar-navigation, #dashboard-person-filter, #calendar",
+      controles => controles.map(el => {
+        const { x, y, width } = el.getBoundingClientRect();
+        return [x + scrollX, y + scrollY, width];
+      })
+    );
     for (const width of [1200, 390, 320]) {
-      await page.setViewport({ width, height: 900, hasTouch: true });
+      if (page.viewport().width !== width) {
+        await page.evaluate(() => {
+          window.calendarResize = new Promise(resolve => {
+            const calendrier = testUI.etat.calendrier;
+            const terminer = () => {
+              calendrier.off("windowResize", terminer);
+              resolve();
+            };
+            calendrier.on("windowResize", terminer);
+          });
+        });
+        await page.setViewport({ width, height: 900, hasTouch: true });
+        await page.evaluate(() => window.calendarResize);
+      }
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.click("#home-today-tab");
       assert.ok(await page.evaluate(() => {
@@ -97,7 +130,12 @@ const puppeteer = require("puppeteer");
         return getComputedStyle(date).textAlign === "left" && Math.abs(date.getBoundingClientRect().left - heading.getBoundingClientRect().left) < 1;
       }), `Today date aligns left at ${width}px`);
       await page.click("#home-calendar-tab");
-      await page.click('[data-calendar-mode="dashboard"]');
+      await page.select("#dashboard-person-filter", "global");
+      assert.deepEqual(await page.$eval("#calendar-mode-tabs", el => [el.inert, getComputedStyle(el).visibility]), [true, "hidden"]);
+      assert.deepEqual(await page.evaluate(() => testUI.etat.calendrier.getEvents().map(event => event.extendedProps.type)), ["seance", "seance", "seance"]);
+      assert.deepEqual(await couleursSeances(), couleursGlobales);
+      assert.deepEqual(await page.evaluate(() => ["1", "2"].map(id => testUI.etat.calendrier.getEventById(id).title)), ["", ""]);
+      assert.equal(await page.$("#calendar .calendar-availability-unavailable, #calendar .indisponibilite-event"), null);
       assert.equal(await page.evaluate(() => testUI.etat.calendrier.getOption('selectable')), false, 'Session mode does not allow dragging an empty range');
       if (width === 1200) {
         await page.$eval('#calendar [data-time="16:00:00"]', el => el.scrollIntoView({ block: 'center' }));
@@ -115,10 +153,40 @@ const puppeteer = require("puppeteer");
         await page.mouse.up();
         assert.equal(await page.evaluate(() => calls.length), avant, 'Dragging empty time never starts creation');
       }
+      await page.evaluate(() => { calls.length = 0; });
+      await page.click('#calendar [data-seance-id="1"]');
+      assert.ok(await page.$('#overlapping-sessions-modal:not(.hidden)'));
+      assert.equal(await page.$("#seance-context-menu:not([hidden])"), null);
+      const choix = '#overlapping-sessions-list button';
+      assert.deepEqual(await page.$$eval(choix, boutons => boutons.map(bouton => bouton.querySelector("strong").textContent)), ["Personnel", "Equipe"]);
+      await page.keyboard.press("Escape");
+      assert.equal(await page.$('#overlapping-sessions-modal:not(.hidden)'), null);
+      await page.click('#calendar [data-seance-id="1"]');
+      await page.click('#overlapping-sessions-list li:nth-child(2) button');
+      assert.equal(await page.$('#overlapping-sessions-modal:not(.hidden)'), null);
+      assert.equal(await page.$eval("#seance-context-menu .seance-context-menu-title", el => el.textContent), "Equipe");
+      assert.deepEqual(await page.$$eval("#seance-context-menu button", boutons => boutons.map(bouton => bouton.dataset.action)), [
+        "information", "dupliquer", "repeter", "supprimer",
+      ]);
+      await page.click('#seance-context-menu [data-action="information"]');
+      assert.equal(await page.evaluate(() => window.selectedDetailId), 2);
+      await page.evaluate(() => { calls.length = 0; });
+
+      const dispositionGlobale = await dispositionCalendrier();
       await page.select("#dashboard-person-filter", "2");
+      assert.deepEqual(await page.$eval("#calendar-mode-tabs", el => [el.inert, getComputedStyle(el).visibility]), [true, "hidden"]);
+      assert.deepEqual(await dispositionCalendrier(), dispositionGlobale, `Switching to another teacher preserves control positions at ${width}px`);
+      assert.deepEqual(await page.evaluate(() => testUI.etat.calendrier.getEvents().map(event => event.id).sort()), ["2", "indisponibilite-11"]);
+      assert.deepEqual(await couleursSeances(), { "2": couleursGlobales["2"] });
+      await page.select("#dashboard-person-filter", "1");
+      assert.deepEqual(await page.$eval("#calendar-mode-tabs", el => [el.inert, getComputedStyle(el).visibility]), [false, "visible"]);
+      assert.deepEqual(await dispositionCalendrier(), dispositionGlobale, `Showing the mode buttons preserves control positions at ${width}px`);
+      const couleursPersonnelles = { "1": couleursGlobales["1"], "3": couleursGlobales["3"] };
+      assert.deepEqual(await couleursSeances(), couleursPersonnelles);
       const calendarTop = await page.$eval("#calendar", el => el.getBoundingClientRect().top + scrollY);
       const date = await page.evaluate(() => testUI.etat.calendrier.getDate().toISOString());
       await page.click('[data-calendar-mode="indisponibilites"]');
+      assert.deepEqual(await couleursSeances(), couleursPersonnelles);
       assert.equal(await page.evaluate(() => testUI.etat.calendrier.getOption('selectable')), true, 'Availability mode keeps range selection');
       const nextCalendarTop = await page.$eval("#calendar", el => el.getBoundingClientRect().top + scrollY);
       assert.ok(Math.abs(nextCalendarTop - calendarTop) < 1, `Stable calendar position at ${width}px: ${calendarTop} -> ${nextCalendarTop}`);
@@ -126,10 +194,12 @@ const puppeteer = require("puppeteer");
       if (width <= 720) {
         assert.ok(await page.evaluate(() => {
           const header = document.querySelector(".topbar").getBoundingClientRect();
+          const marque = document.querySelector(".topbar-left").getBoundingClientRect();
           const tabs = document.querySelector(".home-view-tabs").getBoundingClientRect();
           const panel = document.querySelector("#dashboard-section .calendar-panel").getBoundingClientRect();
-          return Math.abs(tabs.top - header.bottom - 6) < 1 && Math.abs(panel.top - tabs.bottom - 6) < 1;
-        }), `The two marked gaps are 6px at ${width}px`);
+          return tabs.top > marque.bottom && Math.abs(tabs.bottom - header.bottom) < 1 &&
+            Math.abs(panel.top - tabs.bottom - 6) < 1;
+        }), `The tabs retain a compact second row on mobile at ${width}px`);
       }
       assert.ok(await page.$('.calendar-controls-row #dashboard-person-filter'));
       assert.equal(await page.$(".calendar-heading-row h2"), null);
@@ -177,13 +247,13 @@ const puppeteer = require("puppeteer");
       await page.evaluate(() => testUI.etat.calendrier.trigger("dateClick", { date: new Date("2034-06-05T16:00:00Z"), dateStr: "2034-06-05T16:00:00", allDay: false }));
       assert.equal(await page.evaluate(() => calls.at(-1)), "indisponibilite");
       await page.click('[data-calendar-mode="dashboard"]');
-      assert.deepEqual(await page.$eval("#dashboard-person-filter", el => [el.disabled, el.value]), [false, "2"]);
+      assert.deepEqual(await page.$eval("#dashboard-person-filter", el => [el.disabled, el.value]), [false, "1"]);
       assert.equal(await page.evaluate(() => testUI.etat.calendrier.getDate().toISOString()), date);
-      await page.select("#dashboard-person-filter", "1");
       await page.$eval('#calendar [data-indisponibilite-id="10"]', el => el.click());
       assert.equal(await page.$("#unavailability-context-menu:not([hidden])"), null);
       await page.$eval('#calendar [data-seance-id="1"]', el => el.click());
       assert.ok(await page.$("#seance-context-menu:not([hidden])"));
+      assert.equal(await page.$('#overlapping-sessions-modal:not(.hidden)'), null);
       await page.keyboard.press("Escape");
       await page.evaluate(() => testUI.etat.calendrier.trigger("dateClick", { date: new Date("2034-06-05T16:00:00Z"), dateStr: "2034-06-05T16:00:00", allDay: false }));
       assert.equal(await page.evaluate(() => calls.at(-1)), "seance");
@@ -220,7 +290,7 @@ const puppeteer = require("puppeteer");
       const footerBottom = await page.$eval("#logout-button", el => el.getBoundingClientRect().bottom);
       assert.ok(footerBottom > 820 && footerBottom <= 900, "Settings and logout stay at the bottom of the sidebar");
       if (width === 390 && process.env.SP_CALENDAR_SCREENSHOT) {
-        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(243, 244, 246)");
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(253, 251, 250)");
         await page.screenshot({ path: process.env.SP_CALENDAR_SCREENSHOT });
       }
       await page.keyboard.press("Escape");
@@ -261,6 +331,13 @@ const puppeteer = require("puppeteer");
       assert.equal(await page.$eval("#dashboard-person-filter-field", el => el.classList.contains("hidden")), false);
       assert.equal(await page.$eval("#dashboard-person-filter-field", el => el.classList.contains("is-disabled")), true);
       assert.deepEqual(await page.$eval("#dashboard-person-filter", el => [el.disabled, el.selectedOptions[0].textContent]), [true, "Moi"]);
+      assert.equal(await page.$eval("#calendar-mode-tabs", el => getComputedStyle(el).visibility), "visible");
+      if (roles.includes("professeur")) {
+        assert.deepEqual(await couleursSeances(), {
+          "1": couleursGlobales["1"],
+          "3": couleurHandlerExterne,
+        }, "A teacher sees a different Handler color for each assigned team");
+      }
       await page.click('[data-calendar-mode="indisponibilites"]');
       assert.deepEqual(await page.$$eval("#calendar [data-indisponibilite-id]", els => els.map(el => el.dataset.indisponibiliteId)), ["10"]);
     }

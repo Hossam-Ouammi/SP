@@ -17,6 +17,8 @@ const puppeteer = require('puppeteer');
     const css = fs.readFileSync('public/css/style.css', 'utf8').replace(/^\uFEFF/, '');
     const documentHtml = html.replace('</head>', () => `<style>${css}</style></head>`);
     const mark = fs.readFileSync('public/superprof-official-mark.svg', 'utf8');
+    const manifest = JSON.parse(fs.readFileSync('public/manifest.webmanifest', 'utf8'));
+    assert.ok(html.includes(`name="theme-color" content="${manifest.theme_color}"`));
     await page.setRequestInterception(true);
     page.on('request', request => {
       if (request.isNavigationRequest()) {
@@ -28,6 +30,8 @@ const puppeteer = require('puppeteer');
       return request.abort();
     });
     await page.goto('https://planning.example');
+    assert.equal(await page.$eval('body', e => getComputedStyle(e).backgroundColor), 'rgb(253, 251, 250)');
+    assert.equal(await page.$eval('#add-seance-button', e => getComputedStyle(e).backgroundColor), 'rgb(189, 56, 71)');
     for (const n of ['core', 'daygrid', 'timegrid', 'interaction']) await page.addScriptTag({ path: path.resolve(`node_modules/@fullcalendar/${n}/index.global.js`) });
     await page.addScriptTag({ content: fs.readFileSync('public/js/calendrier.js', 'utf8').replace(/^export /gm, '') });
     const ui = fs.readFileSync('public/js/ui.js', 'utf8').replace(/^import[\s\S]*?from "[^"\n]+";\r?\n/gm, '')
@@ -99,6 +103,25 @@ const puppeteer = require('puppeteer');
       assert.equal(await page.$eval('.desktop-sidebar-toggle-icon', e => getComputedStyle(e).display), 'block');
       assert.equal(await page.$eval('.sidebar-brand-mark', e => getComputedStyle(e).display), 'none');
       assert.equal(await page.$eval('.sidebar-brand-text small', e => getComputedStyle(e).display), 'none');
+      assert.equal(await page.$eval(ongletHome, e => getComputedStyle(e).backgroundColor), 'rgb(255, 240, 238)');
+      assert.ok(await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const memeLigne = (a, b) => Math.abs((a.top + a.bottom - b.top - b.bottom) / 2) < 1;
+        const marque = rect('.brand-title'), vues = rect('#home-view-tabs'), ajouter = rect('#add-seance-button');
+        const mode = rect('.calendar-mode-tabs'), periode = rect('.calendar-navigation'), filtre = rect('#dashboard-person-filter');
+        return marque.right <= vues.left && vues.right <= ajouter.left && memeLigne(marque, vues) && memeLigne(vues, ajouter) &&
+          mode.right <= periode.left && periode.right <= filtre.left && memeLigne(mode, periode) && memeLigne(periode, filtre);
+      }), 'Home tabs are between the brand and Add, and the calendar controls fit on one line');
+      const titre = () => page.$eval('#calendar-navigation-title', e => e.textContent);
+      const semaine = await titre();
+      assert.ok(semaine);
+      await page.click('[data-calendar-navigation="next"]');
+      assert.notEqual(await titre(), semaine);
+      await page.click('[data-calendar-navigation="prev"]');
+      assert.equal(await titre(), semaine);
+      await page.click('[data-calendar-navigation="next"]');
+      await page.click('[data-calendar-navigation="today"]');
+      assert.equal(await titre(), semaine);
       assert.ok(await compteurDansOngletAujourdhui(), 'The count is inside the Today tab in expanded mode');
       const hautHome = await topHome();
       const positionInitiale = await positionBouton();
@@ -140,6 +163,7 @@ const puppeteer = require('puppeteer');
       assert.equal(await page.$eval('#sidebar-close', e => e.getAttribute('aria-label')), 'Fermer le menu');
       assert.equal(await page.$eval('.brand-title', e => e.innerHTML), markupMarque);
       assert.equal(await page.$eval('.topbar-brand-mark', img => getComputedStyle(img).display), 'none');
+      assert.equal(await page.$eval('.calendar-navigation', e => getComputedStyle(e).display), 'none');
       assert.ok(await page.$eval('#app-view', e => e.getBoundingClientRect().left < 20));
       await page.click('#nav-more-toggle');
       assert.equal((await layout()).hidden, false);

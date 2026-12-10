@@ -74,31 +74,46 @@ function creerPaletteDouceIntervenant(couleur) {
   };
 }
 
+// Les premières couleurs alternent les familles de teintes les plus faciles à distinguer.
+const COULEURS_MEMBRES_PLATEFORME = [
+  [138, 56, 87],
+  [264, 66, 83],
+  [41, 91, 83],
+  [207, 79, 83],
+  [331, 72, 83],
+  [174, 57, 80],
+  [8, 81, 81],
+  [91, 60, 79],
+  [227, 69, 77],
+  [24, 84, 73],
+  [293, 55, 75],
+  [55, 72, 82],
+];
+const LUMINOSITES_MEMBRES_SUPPLEMENTAIRES = [85, 76, 71];
+
 export function creerPaletteMembrePlateforme(identifiant) {
   const id = normaliserIdentifiantCalendrier(identifiant);
   if (!id) return null;
 
-  const teinte = Math.round((id * 137.508) % 360);
-  const saturation = 52 + (id % 3) * 4;
+  const rangSupplementaire = id - COULEURS_MEMBRES_PLATEFORME.length - 1;
+  const [teinte, saturation, luminosite] = COULEURS_MEMBRES_PLATEFORME[id - 1] ?? [
+    ((rangSupplementaire * 137.50776405) % 360).toFixed(4),
+    65,
+    LUMINOSITES_MEMBRES_SUPPLEMENTAIRES[
+      Math.floor(rangSupplementaire / 6) % LUMINOSITES_MEMBRES_SUPPLEMENTAIRES.length
+    ],
+  ];
   return {
-    backgroundColor: `hsl(${teinte} ${saturation}% 87%)`,
-    borderColor: `hsl(${teinte} ${Math.max(saturation - 12, 36)}% 62%)`,
-    textColor: `hsl(${teinte} 38% 27%)`,
+    backgroundColor: `hsl(${teinte} ${saturation}% ${luminosite}%)`,
+    borderColor: `hsl(${teinte} ${Math.max(saturation - 8, 45)}% 50%)`,
+    textColor: `hsl(${teinte} 38% 23%)`,
   };
 }
 
 function obtenirPaletteIntervenant(seance) {
-  const paletteDeclaree = seance?.intervenant_palette_calendrier;
-  if (
-    paletteDeclaree?.backgroundColor &&
-    paletteDeclaree?.borderColor &&
-    paletteDeclaree?.textColor
-  ) {
-    return paletteDeclaree;
-  }
-
   const couleur = String(seance?.intervenant_couleur_calendrier || "").trim();
-  return creerPaletteDouceIntervenant(couleur);
+  return creerPaletteMembrePlateforme(seance?.intervenant_id)
+    ?? creerPaletteDouceIntervenant(couleur);
 }
 
 function creerClasseIntervenant(seance) {
@@ -134,27 +149,9 @@ const PLAGE_HORAIRE_CALENDRIER_PAR_DEFAUT = Object.freeze({
   calendar_end_time: "23:30",
 });
 
-// Les couleurs de disponibilité ne sont pas une préférence utilisateur. Elles
-// sont volontairement dérivées de l'identifiant stable du Professeur, afin
-// qu'un même Professeur garde toujours sa pastille sans qu'un Handler puisse
-// l'éditer. La sonde évite les couleurs identiques dans une même équipe.
-const PAS_COULEUR_DISPONIBILITE = 137;
-
 function normaliserIdentifiantCalendrier(valeur) {
   const id = Number(valeur);
   return Number.isInteger(id) && id > 0 ? id : null;
-}
-
-function hacherIdentifiantCalendrier(valeur) {
-  const texte = String(valeur || "");
-  let hash = 2166136261;
-
-  for (let index = 0; index < texte.length; index += 1) {
-    hash ^= texte.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  return hash >>> 0;
 }
 
 function professeurActifPourDisponibilite(professeur) {
@@ -169,63 +166,12 @@ function professeurActifPourDisponibilite(professeur) {
   return String(professeur?.statut_compte || "active").toLowerCase() === "active";
 }
 
-function libelleProfesseurDisponibilite(professeur) {
-  const nom = String(professeur?.nom || "").trim();
-  const identifiant = String(professeur?.public_id || "").trim();
-  return nom || identifiant || "Réalisateur";
-}
-
-/**
- * Retourne une palette douce, stable et non configurable pour les pastilles
- * de disponibilité. C'est aussi utilisé par la légende au-dessus du
- * calendrier central.
- */
 export function creerPalettesDisponibiliteProfesseurs(intervenants = []) {
-  const professeurs = (Array.isArray(intervenants) ? intervenants : [])
+  const ids = (Array.isArray(intervenants) ? intervenants : [])
     .filter(professeurActifPourDisponibilite)
-    .map((professeur) => ({ ...professeur, id: normaliserIdentifiantCalendrier(professeur.id) }))
-    .sort(
-      (premier, second) =>
-        premier.id - second.id ||
-        libelleProfesseurDisponibilite(premier).localeCompare(
-          libelleProfesseurDisponibilite(second),
-          "fr"
-        )
-    );
-  const teintesUtilisees = new Set();
-  const couleursServeurUtilisees = new Set();
-  const palettes = new Map();
-
-  professeurs.forEach((professeur) => {
-    const couleurServeur = String(professeur?.couleur_calendrier || "").trim().toLowerCase();
-
-    // Le serveur choisit la couleur unique de l'équipe. La vue Disponibilités
-    // la consomme directement afin que légende, pastilles et séances du
-    // calendrier central parlent le même langage visuel. Le calcul HSL reste
-    // un repli sûr pour les anciennes réponses qui ne la fournissent pas.
-    if (couleurIntervenantValide(couleurServeur) && !couleursServeurUtilisees.has(couleurServeur)) {
-      couleursServeurUtilisees.add(couleurServeur);
-      palettes.set(professeur.id, creerPaletteDouceIntervenant(couleurServeur));
-      return;
-    }
-
-    let teinte = hacherIdentifiantCalendrier(professeur.id) % 360;
-    let essais = 0;
-
-    while (teintesUtilisees.has(teinte) && essais < 360) {
-      teinte = (teinte + PAS_COULEUR_DISPONIBILITE) % 360;
-      essais += 1;
-    }
-
-    teintesUtilisees.add(teinte);
-    palettes.set(professeur.id, {
-      backgroundColor: `hsl(${teinte} 48% 62%)`,
-      borderColor: `hsl(${teinte} 34% 45%)`,
-      textColor: `hsl(${teinte} 28% 24%)`,
-    });
-  });
-
-  return palettes;
+    .map((professeur) => normaliserIdentifiantCalendrier(professeur.id))
+    .sort((premier, second) => premier - second);
+  return new Map(ids.map((id) => [id, creerPaletteMembrePlateforme(id)]));
 }
 
 function extrairePartiesHorlogeCalendrier(dateObjet, fuseauHoraire = "") {
@@ -881,13 +827,13 @@ function obtenirOptionsResponsiveCalendrier() {
   };
 }
 
-function appliquerOptionsResponsive(calendrier) {
+function appliquerOptionsResponsive(calendrier, navigationExterne) {
   if (!calendrier) {
     return;
   }
 
   const options = obtenirOptionsResponsiveCalendrier();
-  const valeurs = { headerToolbar: options.headerToolbar, buttonText: options.buttonText,
+  const valeurs = { headerToolbar: navigationExterne ? false : options.headerToolbar, buttonText: options.buttonText,
     dayHeaderFormat: options.dayHeaderFormat, dayMaxEvents: options.dayMaxEvents,
     fixedWeekCount: Boolean(options.fixedWeekCount) };
   const appliquer = () => {
@@ -903,7 +849,7 @@ function appliquerOptionsResponsive(calendrier) {
   else appliquer();
 }
 
-function transformerSeanceEnEvenement(seance) {
+function transformerSeanceEnEvenement(seance, obtenirPaletteSeance) {
   if (
     !estDateIsoValide(seance.date) ||
     !estHeureValide(seance.heure_debut) ||
@@ -941,9 +887,11 @@ function transformerSeanceEnEvenement(seance) {
     };
   }
 
-  const paletteIntervenant = obtenirPaletteIntervenant(seance);
   const palette =
-    paletteIntervenant || palettesStatut[seance.statut_seance] || palettesStatut.planifiee;
+    obtenirPaletteSeance?.(seance) ??
+    obtenirPaletteIntervenant(seance) ??
+    palettesStatut[seance.statut_seance] ??
+    palettesStatut.planifiee;
   const titreEvenement = extrairePrenomEtudiant(seance.etudiant) || seance.libelle || "Séance";
   const classeIntervenant = creerClasseIntervenant(seance);
   const classesEvenement = [palette.className].filter(Boolean);
@@ -1198,7 +1146,7 @@ function creerRepereHeureDeplacement(element) {
   };
 }
 
-function creerNavigationPendantDeplacement(element, obtenirCalendrier) {
+function creerNavigationPendantDeplacement(element, obtenirCalendrier, navigation) {
   let actif = false;
   let minuterie = null;
   let direction = 0;
@@ -1235,7 +1183,7 @@ function creerNavigationPendantDeplacement(element, obtenirCalendrier) {
     const avancer = () => {
       if (!actif) return;
       const calendrier = obtenirCalendrier();
-      const bouton = element.querySelector(sens < 0 ? '.fc-prev-button' : '.fc-next-button');
+      const bouton = navigation.querySelector(sens < 0 ? '.fc-prev-button' : '.fc-next-button');
       if (calendrier?.view.type !== 'timeGridWeek' || bouton?.disabled) { annulerAttente(); return; }
       calendrier[sens < 0 ? 'prev' : 'next']();
       // FullCalendar normally recalculates the drop hit only on pointermove
@@ -1280,7 +1228,7 @@ function creerNavigationPendantDeplacement(element, obtenirCalendrier) {
 // Horizontal gestures navigate weeks; vertical scrolling and session gestures
 // remain owned by the browser / FullCalendar. Public validRange is respected
 // through the same disabled navigation buttons as an ordinary click.
-export function attacherNavigationSemaines(element, calendrier, { vueMois = false } = {}) {
+export function attacherNavigationSemaines(element, calendrier, { vueMois = false, navigation = element } = {}) {
   // The real FullCalendar body is the middle page of a native scroll container.
   // Browser scrolling owns the offset, inertia, interruption and snapping.
   // No touchmove, wheel cancellation or per-frame transform drives this pager.
@@ -1324,7 +1272,7 @@ export function attacherNavigationSemaines(element, calendrier, { vueMois = fals
       : new Date(Date.UTC(annee, mois - 1 + direction, 1));
   }
   const autorise = direction => {
-    const bouton = element.querySelector(direction > 0 ? '.fc-next-button' : '.fc-prev-button');
+    const bouton = navigation.querySelector(direction > 0 ? '.fc-next-button' : '.fc-prev-button');
     if (!bouton || bouton.disabled) return false;
     let plage = calendrier.getOption('validRange');
     if (typeof plage === 'function') plage = plage(new Date());
@@ -2065,6 +2013,7 @@ export function initialiserCalendrier(
     onDatesSet,
     selectionMobileRapide = false,
     navigationZoom = false,
+    navigationExterne = null,
     plageHoraire = {},
     pasCreneauMinutes = CALENDRIER_PAS_CRENEAU_MINUTES,
     timezoneCentrale = "",
@@ -2090,7 +2039,8 @@ export function initialiserCalendrier(
   const suivreCibleSelection = event => {
     selectionSurIndisponibilite = Boolean(event.target?.closest?.(".indisponibilite-display-only"));
   };
-  const navigationDeplacement = creerNavigationPendantDeplacement(element, () => calendrier);
+  const navigation = navigationExterne || element;
+  const navigationDeplacement = creerNavigationPendantDeplacement(element, () => calendrier, navigation);
   // Ghost placement owns capture-phase touch events, so it feeds the same
   // edge navigator directly instead of relying on suppressed bubbling events.
 
@@ -2166,7 +2116,7 @@ export function initialiserCalendrier(
     slotMaxTime: plageHoraireInitiale.slotMaxTime,
     scrollTime: plageHoraireInitiale.slotMinTime,
     dayMaxEvents: optionsResponsive.dayMaxEvents,
-    headerToolbar: optionsResponsive.headerToolbar,
+    headerToolbar: navigationExterne ? false : optionsResponsive.headerToolbar,
     buttonIcons: false,
     buttonText: optionsResponsive.buttonText,
     dayHeaderFormat: optionsResponsive.dayHeaderFormat,
@@ -2246,7 +2196,7 @@ export function initialiserCalendrier(
     },
     windowResize() {
       const vueActive = calendrier.view?.type;
-      appliquerOptionsResponsive(calendrier);
+      appliquerOptionsResponsive(calendrier, navigationExterne);
 
       if (estCalendrierMobile()) {
         if (vueActive !== "timeGridWeek" && vueActive !== "dayGridMonth") {
@@ -2338,7 +2288,7 @@ export function initialiserCalendrier(
   element.addEventListener("touchstart", suivreCibleSelection, { passive: true, capture: true });
   const detacherEditionTactile = attacherEditionTactile(element, calendrier);
   const detacherZoom = navigationZoom ? attacherDezoomCalendrier(element, calendrier) : () => {};
-  const detacherNavigationSemaines = attacherNavigationSemaines(element, calendrier, { vueMois: navigationZoom });
+  const detacherNavigationSemaines = attacherNavigationSemaines(element, calendrier, { vueMois: navigationZoom, navigation });
   const detruireCalendrier = calendrier.destroy.bind(calendrier);
   calendrier.destroy = () => {
     element.removeEventListener("pointerdown", suivreCibleSelection, true);
@@ -2424,7 +2374,10 @@ export function mettreAJourEvenements(
 
 function construireEvenementsPourCalendrier(calendrier, seances, indisponibilites, options) {
   const vue = String(options?.vue || "complete").toLowerCase();
-  let evenements = [];
+  const evenementsSeances = seances
+    .map((seance) => transformerSeanceEnEvenement(seance, options?.obtenirPaletteSeance))
+    .filter(Boolean);
+  let evenements = evenementsSeances;
 
   if (vue === "central") {
     evenements = [
@@ -2436,15 +2389,13 @@ function construireEvenementsPourCalendrier(calendrier, seances, indisponibilite
         handlerId: options?.disponibilites?.handlerId,
         plageHoraire: options?.disponibilites?.plageHoraire,
       }),
-      ...seances.map(transformerSeanceEnEvenement).filter(Boolean),
+      ...evenementsSeances,
     ];
-  } else if (vue === "seances") {
-    evenements = seances.map(transformerSeanceEnEvenement).filter(Boolean);
-  } else {
+  } else if (vue !== "seances") {
     evenements = [
-      ...seances.map(transformerSeanceEnEvenement),
-      ...indisponibilites.map(transformerIndisponibiliteEnEvenement),
-    ].filter(Boolean);
+      ...evenementsSeances,
+      ...indisponibilites.map(transformerIndisponibiliteEnEvenement).filter(Boolean),
+    ];
   }
 
   return masquerPrenomsSeancesChevauchantes(evenements);
@@ -2455,6 +2406,7 @@ export const __test__ = {
   normaliserPasCreneauCalendrier,
   normaliserPlageHoraireCalendrier,
   indisponibiliteChevaucheCreneauProfesseur,
+  creerPaletteMembrePlateforme,
   creerPalettesDisponibiliteProfesseurs,
   creerEvenementsIndisponibiliteCollective,
   masquerPrenomsSeancesChevauchantes,
