@@ -833,7 +833,7 @@ async function telechargerReleveViaUI(page, filePath) {
     })
     .catch(() => null);
 
-  await page.click("#monetisation-download-statement-button");
+  await page.click("[data-releve-intervenant]");
   await page.waitForFunction(() => Boolean(window.__e2eLastDownload?.blob), {
     timeout: 15000,
   });
@@ -1116,14 +1116,7 @@ async function run() {
         resultatsMasques: document
           .getElementById("monetisation-results")
           ?.classList.contains("hidden"),
-        releveMasque: document
-          .getElementById("monetisation-download-statement-button")
-          ?.closest("#monetisation-results")
-          ?.classList.contains("hidden"),
-        releveDirectementMasqueEtDesactive: (() => {
-          const bouton = document.getElementById("monetisation-download-statement-button");
-          return bouton?.hidden === true && bouton?.disabled === true;
-        })(),
+        optionEmailActive: document.getElementById("monetisation-send-email-toggle")?.checked === true,
       }));
       assert(
         monetisationInitiale.estListeDeroulanteMultiple &&
@@ -1131,10 +1124,8 @@ async function run() {
         "La Monétisation doit proposer une sélection multiple et une période globale facultative."
       );
       assert(
-        monetisationInitiale.resultatsMasques &&
-          monetisationInitiale.releveMasque &&
-          monetisationInitiale.releveDirectementMasqueEtDesactive,
-        "Les résultats et le téléchargement du relevé ne doivent pas s'afficher avant Calculer."
+        monetisationInitiale.resultatsMasques && monetisationInitiale.optionEmailActive,
+        "Les résultats sont masqués avant Calculer et l’envoi facultatif au Handler est activé par défaut."
       );
 
       await adminPage.screenshot({

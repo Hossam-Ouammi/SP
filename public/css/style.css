@@ -1798,24 +1798,33 @@ button {
   font-size: 0.92rem;
 }
 
-.form-actions.monetisation-results-actions {
-  justify-content: center;
-  margin: 16px 0 0;
-}
-
-#monetisation-results[hidden],
-#monetisation-download-statement-button[hidden] {
+#monetisation-results[hidden] {
   display: none !important;
 }
 
-.monetisation-download-button {
-  width: 87vw;
-  max-width: 87vw;
-  min-width: 0;
-  box-sizing: border-box;
-  padding-inline: 20px;
-  box-shadow: 0 16px 30px rgba(37, 99, 235, 0.18);
-  pointer-events: auto;
+.monetisation-email-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.monetisation-email-toggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .today-panel {
@@ -5124,18 +5133,6 @@ button {
   .monetisation-period-title {
     text-align: center;
     white-space: normal;
-  }
-
-  .monetisation-download-button {
-    width: 87vw;
-    max-width: 87vw;
-    min-width: 0;
-  }
-
-  .form-actions.monetisation-results-actions {
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
   }
 
   .topbar,
@@ -8716,8 +8713,12 @@ a.topbar-left:focus-visible, a.sidebar-brand:focus-visible { outline: 2px solid 
 #monetisation-section .account-stats-total { font-size: 1rem; flex-shrink: 0; }
 #monetisation-section .account-stats-list { gap: 4px; }
 #monetisation-section .stats-list-row { gap: 8px; padding-block: 5px; font-size: .73rem; }
-#monetisation-section .monetisation-results-actions { padding: 0; border: 0; }
-#monetisation-section .monetisation-download-button { width: auto; max-width: 100%; }
+#monetisation-section .monetisation-email-toggle { gap: 7px; margin-top: 0; padding: 8px 10px; border-radius: 10px; font-size: .76rem; }
+#monetisation-section .monetisation-email-toggle input { width: 15px; height: 15px; }
+#monetisation-section .monetisation-statement-actions { display: grid; gap: 5px; padding-top: 9px; border-top: 1px solid var(--border); }
+#monetisation-section .monetisation-statement-button { min-height: 36px; padding: 7px 10px; font-size: .75rem; color: var(--accent-strong); border-color: var(--accent-border); background: var(--surface); }
+#monetisation-section .monetisation-statement-button:hover { border-color: var(--accent); background: var(--accent-soft); }
+#monetisation-section .monetisation-statement-actions small { font-size: .66rem; line-height: 1.4; color: var(--text-muted); }
 
 #historique-section .history-layout { gap: 12px; }
 #historique-section .history-panel-list { gap: 0; }
@@ -8771,7 +8772,6 @@ a.topbar-left:focus-visible, a.sidebar-brand:focus-visible { outline: 2px solid 
   :is(#monetisation-section, #historique-section, #utilisateur-section) .panel,
   #utilisateur-section > .panel { padding: 12px; }
   #monetisation-section .monetisation-card-primary { padding: 14px; }
-  #monetisation-section .monetisation-download-button { width: 100%; }
   #historique-section .history-panel-list { max-height: calc(100dvh - 150px); }
   #utilisateur-section :is(.admin-identity-card, .admin-guide-card, .admin-card) { padding: 10px; }
   #utilisateur-section .admin-guide-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

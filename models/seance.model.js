@@ -215,7 +215,8 @@ async function listerSeancesPourMonetisationScopees(scope = {}) {
         seances.heure_debut,
         seances.heure_fin,
         seances.duree_minutes,
-        seances.statut_seance
+        seances.statut_seance,
+        seances.deleted_at
       FROM seances
       LEFT JOIN utilisateurs AS handler ON handler.id = seances.handler_id
       LEFT JOIN utilisateurs AS intervenant ON intervenant.id = seances.intervenant_id

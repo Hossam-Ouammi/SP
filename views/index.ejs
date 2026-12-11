@@ -27,7 +27,7 @@
         }
       } catch (_) { /* Use the default layout when storage is unavailable. */ }
     </script>
-    <link rel="stylesheet" href="/css/style.css?v=20261210-no-prof-pdf" />
+    <link rel="stylesheet" href="/css/style.css?v=20261211-remuneration-email-choice" />
     <script defer src="/js/interaction-guards.js?v=20261010-gestures"></script>
   </head>
   <body class="gestion-superprof">
@@ -1250,6 +1250,11 @@
 
               <p id="monetisation-filter-error" class="form-error hidden"></p>
 
+              <label class="monetisation-email-toggle hidden" for="monetisation-send-email-toggle">
+                <input id="monetisation-send-email-toggle" type="checkbox" checked />
+                <span>Envoyer une copie du relevé au Handler par e-mail</span>
+              </label>
+
               <div class="form-actions">
                 <button id="monetisation-calculate-button" class="button primary" type="submit">
                   Calculer
@@ -1290,19 +1295,6 @@
               </div>
               <div id="monetisation-totals-by-intervenant" class="account-stats-grid monetisation-details-grid"></div>
             </section>
-
-
-            <div class="form-actions monetisation-results-actions">
-              <button
-                id="monetisation-download-statement-button"
-                class="button primary monetisation-download-button"
-                type="button"
-                hidden
-                disabled
-              >
-                Télécharger le relevé
-              </button>
-            </div>
           </section>
 
         </section>
@@ -1971,6 +1963,6 @@
     <script src="/vendor/@fullcalendar/interaction/index.global.js"></script>
     <script src="/js/service-worker-recovery.js?v=20260919-auto-refresh"></script>
     <script src="/js/login-lifecycle.js?v=20260911-account-request-dialog"></script>
-    <script type="module" src="/js/ui.js?v=20261210-no-prof-pdf"></script>
+    <script type="module" src="/js/ui.js?v=20261211-remuneration-email-choice"></script>
   </body>
 </html>
