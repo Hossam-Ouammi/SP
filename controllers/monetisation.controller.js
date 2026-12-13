@@ -13,6 +13,7 @@ const {
   convertirInstantEnDateHeureZonnee,
 } = require("../utils/timezone");
 const { CENTRAL_CALENDAR_TIMEZONE } = require("../config/public-reservation.config");
+const { get, run } = require("../models/db");
 const { construireHtmlReleveRemuneration } = require("../utils/remuneration-statement");
 const { envoyerCopieReleveRemuneration } = require("../utils/remuneration-email");
 
@@ -36,6 +37,36 @@ const PUPPETEER_DISABLE_SANDBOX = ["1", "true", "yes", "on"].includes(
 let generationsPdfActives = 0;
 const fileAttentePdf = [];
 const relevesRemunerationEnCours = new Set();
+const referencesRelevesEnCours = new Set();
+
+function formaterReferenceReleve(handlerId, handlerPublicId, numero) {
+  const identifiant = String(handlerPublicId || `HD-${handlerId}`)
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 24) || `HD-${handlerId}`;
+  return `REL-${identifiant}-${String(numero).padStart(5, "0")}`;
+}
+
+async function lireProchaineReferenceReleve(handlerId, handlerPublicId) {
+  const compteur = await get(
+    "SELECT dernier_numero FROM references_releves_remuneration WHERE handler_id = ?",
+    [handlerId]
+  );
+  return formaterReferenceReleve(handlerId, handlerPublicId, Number(compteur?.dernier_numero || 0) + 1);
+}
+
+async function consommerReferenceReleve(handlerId) {
+  await run(`
+    INSERT INTO references_releves_remuneration (handler_id, dernier_numero, updated_at)
+    VALUES (?, 1, CURRENT_TIMESTAMP)
+    ON CONFLICT(handler_id) DO UPDATE SET
+      dernier_numero = references_releves_remuneration.dernier_numero + 1,
+      updated_at = CURRENT_TIMESTAMP
+  `, [handlerId]);
+}
 
 function estHeureValide(heure) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(heure || ""));
@@ -1730,6 +1761,7 @@ async function recupererMonetisation(req, res) {
 // POST. The legacy GET report remains a read-only export for existing clients.
 async function telechargerReleveRemuneration(req, res) {
   let cleEnCours = null;
+  let handlerReferenceEnCours = null;
   try {
     const handlerId = normaliserIdentifiantIntervenant(req.scope?.utilisateurId);
     if (!handlerId || req.scope?.estHandler !== true ||
@@ -1768,6 +1800,15 @@ async function telechargerReleveRemuneration(req, res) {
       return res.status(429).json({ message: "Ce relevé est déjà en cours de préparation." });
     }
     relevesRemunerationEnCours.add(cleEnCours);
+    if (envoyerEmail) {
+      if (referencesRelevesEnCours.has(handlerId)) {
+        relevesRemunerationEnCours.delete(cleEnCours);
+        cleEnCours = null;
+        return res.status(429).json({ message: "Un autre relevé est déjà en cours d'envoi." });
+      }
+      referencesRelevesEnCours.add(handlerId);
+      handlerReferenceEnCours = handlerId;
+    }
 
     // A dual-role Handler may read their own lessons in other teams in the
     // dashboard. A remuneration statement may only include the team they own.
@@ -1798,7 +1839,7 @@ async function telechargerReleveRemuneration(req, res) {
       const tarif = obtenirTarifEffectifSeance(seance, seance.intervenant_tarif_horaire);
       return {
         date: seance.date, heure_debut: seance.heure_debut, heure_fin: seance.heure_fin,
-        etudiant: seance.etudiant || "", matiere: seance.matiere || "",
+        etudiant: seance.etudiant || "", parent: seance.parent || "", matiere: seance.matiere || "",
         duree_minutes: calculerDureeMinutes(seance), est_gratuite: essai,
         tarif_horaire: essai ? 0 : tarif,
         montant: essai ? 0 : Math.round((calculerMontantSeance(seance, tarif) + Number.EPSILON) * 100) / 100,
@@ -1822,6 +1863,7 @@ async function telechargerReleveRemuneration(req, res) {
     delete totaux.montantCentimes;
     const handlerPublicId = handler.public_id || seancesEquipe[0].handler_public_id || `Compte ${handlerId}`;
     const professeurPublicId = professeur?.public_id || seancesEquipe[0].intervenant_public_id || `Compte ${professeurId}`;
+    const referenceReleve = await lireProchaineReferenceReleve(handlerId, handlerPublicId);
     const du = mode === "global" ? lignes[0].date : plageDates.du;
     const au = mode === "global" ? lignes[lignes.length - 1].date : plageDates.au;
     const periodeLabel = `${mode === "global" ? "Toutes les périodes · " : ""}Du ${formaterDateReleve(du)} au ${formaterDateReleve(au)} inclus`;
@@ -1829,7 +1871,7 @@ async function telechargerReleveRemuneration(req, res) {
       timeZone: CENTRAL_CALENDAR_TIMEZONE, day: "2-digit", month: "2-digit", year: "numeric",
       hour: "2-digit", minute: "2-digit",
     }).format(new Date(maintenant));
-    const html = construireHtmlReleveRemuneration({ handlerPublicId, professeurPublicId,
+    const html = construireHtmlReleveRemuneration({ handlerPublicId, professeurPublicId, referenceReleve,
       periodeLabel, dateGenerationLabel, lignes, totaux });
     const pdf = await genererPdfDepuisHtml(html, { pagination: true });
     const nomFichier = `releve-remuneration-${normaliserNomFichier(handlerPublicId)}-${normaliserNomFichier(professeurPublicId)}-${du}-${au}.pdf`;
@@ -1837,17 +1879,20 @@ async function telechargerReleveRemuneration(req, res) {
     // When opted in, send the exact same in-memory PDF as the browser download.
     if (envoyerEmail) {
       const livraison = await envoyerCopieReleveRemuneration({ email: handler.email, handlerPublicId,
-        professeurPublicId, periodeLabel, dateGenerationLabel, nombreSeances: totaux.nombre_seances,
+        professeurPublicId, referenceReleve, periodeLabel, dateGenerationLabel, nombreSeances: totaux.nombre_seances,
         montantTotal: totaux.montant_total, nomFichier, pdf });
       if (!livraison.envoye) {
         return res.status(503).json({ code: "RELEVE_EMAIL_FAILED",
           message: "La copie du relevé n'a pas pu être envoyée à votre adresse e-mail. Réessayez dans quelques instants." });
       }
+      // The sequence advances only after SMTP confirms acceptance of the copy.
+      await consommerReferenceReleve(handlerId);
     }
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${nomFichier}"`);
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Releve-Email", envoyerEmail ? "sent" : "skipped");
+    res.setHeader("X-Releve-Reference", referenceReleve);
     return res.send(pdf);
   } catch (error) {
     const status = Number(error.status || 500);
@@ -1856,6 +1901,7 @@ async function telechargerReleveRemuneration(req, res) {
       ? "Le relevé n'a pas pu être préparé. Réessayez dans quelques instants." : error.message });
   } finally {
     if (cleEnCours) relevesRemunerationEnCours.delete(cleEnCours);
+    if (handlerReferenceEnCours !== null) referencesRelevesEnCours.delete(handlerReferenceEnCours);
   }
 }
 

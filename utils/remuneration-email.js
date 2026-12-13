@@ -30,6 +30,7 @@ async function envoyerCopieReleveRemuneration({
   email,
   handlerPublicId,
   professeurPublicId,
+  referenceReleve,
   periodeLabel,
   dateGenerationLabel,
   nombreSeances,
@@ -54,6 +55,7 @@ async function envoyerCopieReleveRemuneration({
   const destinataire = email.trim();
   const identifiantHandler = String(handlerPublicId || "").trim();
   const identifiantProfesseur = String(professeurPublicId || "").trim();
+  const reference = String(referenceReleve || "").trim();
   const periode = String(periodeLabel || "").trim();
   const generation = String(dateGenerationLabel || "").trim();
   const montant = new Intl.NumberFormat("fr-MA", {
@@ -63,6 +65,7 @@ async function envoyerCopieReleveRemuneration({
     .replace(/[^A-Za-z0-9._-]/g, "-").slice(0, 180).replace(/\.pdf$/i, "") + ".pdf";
   const sujetProfesseur = identifiantProfesseur.replace(/[\r\n\x00-\x1f\x7f]/g, "").slice(0, 80);
   const lignes = [
+    ["Référence", reference],
     ["Handler / équipe", identifiantHandler],
     ["Professeur", identifiantProfesseur],
     ["Période", periode],
@@ -99,7 +102,7 @@ async function envoyerCopieReleveRemuneration({
     const info = await transport.sendMail({
       from: ACCOUNT_EMAIL_FROM || BACKUP_SEANCES_EMAIL_FROM || SMTP_USER,
       to: destinataire,
-      subject: `Votre relevé de rémunération - ${sujetProfesseur}`,
+      subject: `Votre relevé de rémunération - ${reference} - ${sujetProfesseur}`,
       text: texte,
       html,
       disableFileAccess: true,
