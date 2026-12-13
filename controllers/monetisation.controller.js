@@ -1822,7 +1822,16 @@ async function telechargerReleveRemuneration(req, res) {
     delete totaux.montantCentimes;
     const handlerPublicId = handler.public_id || seancesEquipe[0].handler_public_id || `Compte ${handlerId}`;
     const professeurPublicId = professeur?.public_id || seancesEquipe[0].intervenant_public_id || `Compte ${professeurId}`;
-    const du = mode === "global" ? lignes[0].date : plageDates.du;
+    const premiereDateSeanceRealisee = seancesEquipe
+      .filter((seance) => estSeanceRealiseePourReleve(seance, maintenant))
+      .map((seance) => String(seance.date || ""))
+      .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+      .sort()[0];
+    const du = mode === "global"
+      ? lignes[0].date
+      : premiereDateSeanceRealisee && plageDates.du < premiereDateSeanceRealisee
+        ? premiereDateSeanceRealisee
+        : plageDates.du;
     const au = mode === "global" ? lignes[lignes.length - 1].date : plageDates.au;
     const periodeLabel = `${mode === "global" ? "Toutes les périodes · " : ""}Du ${formaterDateReleve(du)} au ${formaterDateReleve(au)} inclus`;
     const dateGenerationLabel = new Intl.DateTimeFormat("fr-FR", {
