@@ -25,7 +25,6 @@ function charger({ smtp = true } = {}) {
 const pdf = Buffer.from("%PDF-1.7\nThe same bytes for email and download\n%%EOF");
 const donnees = {
   email: "handler@example.test", handlerPublicId: "HD-001", professeurPublicId: "PR-002",
-  referenceReleve: "REL-HD-001-00001",
   periodeLabel: "Du 01/11/2026 au 30/11/2026", dateGenerationLabel: "10/12/2026 à 12:00",
   nombreSeances: 3, montantTotal: 255, nomFichier: "releve-HD-001-PR-002-2026-11.pdf", pdf,
 };
@@ -54,12 +53,11 @@ async function main() {
   assert.equal(message.attachments[0].contentType, "application/pdf");
   assert.equal(message.disableFileAccess, true);
   assert.equal(message.disableUrlAccess, true);
-  for (const valeur of [donnees.referenceReleve, donnees.handlerPublicId, donnees.professeurPublicId, donnees.periodeLabel,
+  for (const valeur of [donnees.handlerPublicId, donnees.professeurPublicId, donnees.periodeLabel,
     donnees.dateGenerationLabel, "3", "255,00 DH", "0 DH"]) {
     assert.ok(message.text.includes(valeur), `Explanatory text includes ${valeur}`);
     assert.ok(message.html.includes(valeur), `Explanatory HTML includes ${valeur}`);
   }
-  assert.ok(message.subject.includes(donnees.referenceReleve));
   assert.equal(transports[0].transporter.options.connectionTimeout, 10000);
   assert.equal(transports[0].transporter.options.socketTimeout, 20000);
   assert.equal(transports[0].closed, true);

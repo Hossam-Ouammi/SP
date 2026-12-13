@@ -208,7 +208,6 @@ async function listerSeancesPourMonetisationScopees(scope = {}) {
         intervenant.public_id AS intervenant_public_id,
         intervenant.tarif_horaire AS intervenant_tarif_horaire,
         seances.etudiant,
-        seances.parent,
         seances.matiere,
         seances.compte,
         seances.est_essai,

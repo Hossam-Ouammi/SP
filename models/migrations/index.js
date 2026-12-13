@@ -45,7 +45,6 @@ const migrations = [
   require("./2026092601-availability-week-copy"),
   require("./2026101501-offline-operations"),
   require("./2026120801-session-custom-rate"),
-  require("./2026121301-remuneration-reference-sequences"),
 ];
 
 function verifierDefinitionMigrations() {
