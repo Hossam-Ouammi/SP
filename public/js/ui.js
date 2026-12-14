@@ -57,7 +57,7 @@ import {
   mettreAJourHorlogeCalendrier,
   mettreAJourPlageHoraireCalendrier,
   creerPaletteMembrePlateforme,
-} from "./calendrier.js?v=20261202-session-assignment";
+} from "./calendrier.js?v=20261214-drag-one-week-per-edge-entry";
 import { creerMenuContextuelSeance } from "./seance-context-menu.js?v=20261202-calendar-views";
 import { commencerDuplicationFantome } from "./session-duplicate-ghost.js?v=20261103-drag-contact";
 import {

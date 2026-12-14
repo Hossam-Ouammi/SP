@@ -1,6 +1,6 @@
-const OFFLINE_CACHE = "sp-shell-20261211-remuneration-email-v1";
+const OFFLINE_CACHE = "sp-shell-20261214-drag-one-week-per-edge-entry-v1";
 const SUPERPROF_MARK = "/superprof-official-mark.svg";
-// Shell revision 20261211-remuneration-email-choice: refresh the neutral offline HTML
+// Shell revision 20261214-drag-one-week-per-edge-entry: refresh the neutral offline HTML
 // and static assets on install without touching the account's IndexedDB queue.
 self.addEventListener("install", event => {
   event.waitUntil((async () => {

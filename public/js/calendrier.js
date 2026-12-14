@@ -1150,6 +1150,7 @@ function creerNavigationPendantDeplacement(element, obtenirCalendrier, navigatio
   let actif = false;
   let minuterie = null;
   let direction = 0;
+  let directionVerrouillee = 0;
   let apresNavigation = null;
   function annulerAttente() {
     clearTimeout(minuterie);
@@ -1175,6 +1176,13 @@ function creerNavigationPendantDeplacement(element, obtenirCalendrier, navigatio
     const dansGrille = point.clientY >= rect.top && point.clientY <= Math.min(rect.bottom, innerHeight);
     const sens = !dansGrille ? 0 : point.clientX <= rect.left + bord && point.clientX >= element.getBoundingClientRect().left - 20 ? -1
       : point.clientX >= rect.right - bord && point.clientX <= rect.right + 20 ? 1 : 0;
+    // One page per deliberate edge entry. A stationary finger remains at the
+    // edge while the calendar moves underneath it, so do not arm another page
+    // until the contact leaves this edge zone and comes back.
+    if (directionVerrouillee) {
+      if (sens === directionVerrouillee) return;
+      directionVerrouillee = 0;
+    }
     if (sens === direction) return;
     annulerAttente();
     if (!sens) return;
@@ -1191,14 +1199,16 @@ function creerNavigationPendantDeplacement(element, obtenirCalendrier, navigatio
       // hit: notify its built-in scroll/layout watcher before the user releases.
       element.dispatchEvent(new Event('scroll'));
       apresNavigation?.();
-      // Continue while held at the edge, without requiring another touchmove.
-      // The longer repeat delay gives the user time to move into the new week.
-      if (actif && direction === sens) minuterie = setTimeout(avancer, 950);
+      minuterie = null;
+      direction = 0;
+      directionVerrouillee = sens;
+      delete element.dataset.dragNavigation;
     };
     minuterie = setTimeout(avancer, 400);
   }
   function arreter() {
     actif = false;
+    directionVerrouillee = 0;
     apresNavigation = null;
     annulerAttente();
     document.removeEventListener('mousemove', mouvement);
